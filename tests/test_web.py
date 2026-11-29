@@ -225,3 +225,13 @@ def test_net_mode_toggle_state_and_copy(store, settings):
     assert 'id="netMode" role="group"' in html and 'aria-pressed="true" data-k="flow"' in html
     assert 'b.setAttribute("aria-pressed"' in html
     assert "const NET_FLOW_SUB = $(\"#netSub\").innerHTML;" in html and "많습니다, 항목에" not in html
+
+
+def test_readme_documents_meeting_targets(store, settings):
+    """README가 안내하는 질의 대상 API와 회의록 공유 주소가 실제 경로·화면과 맞는다."""
+    from pathlib import Path
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "/api/meetings/{회의ID}/targets" in readme and "#/meetings/회의ID?q=org:기관" in readme
+    app = create_app(settings, store)
+    assert any(getattr(r, "path", "") == "/api/meetings/{meeting_id}/targets" for r in app.routes)
+    assert 'get("q")' in TestClient(app).get("/").text
