@@ -885,6 +885,13 @@ button.ghost{background:var(--bg);border:0;border-radius:12px;font-weight:600}
 button.ghost:hover{background:var(--color-paper-3)}
 .chip,.fuchip,.fukind{border-radius:8px}
 .actbar a,.actbar button:not(.primary){background:var(--bg);border:0;border-radius:12px;font-weight:600}
+/* 빠른 선택 칩(브리핑·지식그래프 시작)과 글자 크기 단추도 회색 채움 알약으로 */
+.starter .ex button,.ostart .ex button,.og-items button{background:var(--bg);border:0;border-radius:999px;padding:6px 14px;font-weight:600;color:var(--ink)}
+.starter .ex button:hover,.ostart .ex button:hover,.og-items button:hover{background:var(--color-paper-3);color:var(--ink)}
+.readsize{border:0;border-radius:12px;background:var(--bg);padding:2px;gap:2px}
+.readsize button+button{border-left:0}
+.readsize button{border-radius:10px}
+.readsize button[aria-pressed="true"]{background:var(--panel);box-shadow:0 1px 2px rgb(0 0 0 / .08)}
 .actbar a:hover,.actbar button:not(.primary):hover{background:var(--color-paper-3)}
 .filterchips button,.fustat button,.netmode button{border-radius:999px}
 /* 머리글자 아바타(위원 목록·위원 머리말) */
