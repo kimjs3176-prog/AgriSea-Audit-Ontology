@@ -821,6 +821,85 @@ table.ledger.compact .rowlink{white-space:nowrap}
 .dsmore summary{cursor:pointer;font-size:13px;color:var(--ink-2)}
 @media (max-width:1200px){.d-trend,.d-qa,.d-recent,.d-heat,.d-data{grid-column:span 12}.d-iss,.d-mem,.d-fu,.d-orgs{grid-column:span 6}}
 @media (max-width:760px){.dgrid>.card{grid-column:span 12!important}table.ledger.compact .h{max-width:200px}.sbars{height:140px}.sbars .sb .v{display:none}.sbars .sb:nth-child(-n+6){display:none}.sbars .sb .x{white-space:nowrap}}
+/* ── v7 산뜻한 앱 분위기: 차가운 회색 바탕 위 흰 카드, 파란 강조 하나, 검은 알약 탭, 숫자 카드(이름표·큰 숫자·파란 보조 문구) ──
+   데이터 색(위원·정부·주의·추세)은 의미가 있어 그대로 두고, 바탕·글자·강조·모양만 바꾼다 */
+:root{
+  --color-paper: #f2f4f6; --color-paper-2: #ffffff; --color-paper-3: #e9ecef;
+  --color-ink: #191f28; --color-ink-2: #4e5968; --color-muted: #6b7684; --color-rule: #e5e8eb;
+  --color-accent: #3182f6; --color-accent-ink: #ffffff; --color-accent-soft: #e8f3ff; --color-focus: #3182f6;
+  --color-on-fill: #ffffff;
+  --brand: #3182f6; --brand-weak: #e8f3ff;
+  --font-display: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 20px; --radius-entry: 14px; --radius-pill: 10px;
+  --shadow-card: none; --tracking-display: -0.02em; --display-weight: 700;
+}
+:root[data-theme="dark"]{
+  --color-paper: #101114; --color-paper-2: #1b1d22; --color-paper-3: #262930;
+  --color-ink: #f2f4f6; --color-ink-2: #c5ccd4; --color-muted: #9aa3ad; --color-rule: #2c3038;
+  --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
+  --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --color-paper: #101114; --color-paper-2: #1b1d22; --color-paper-3: #262930;
+    --color-ink: #f2f4f6; --color-ink-2: #c5ccd4; --color-muted: #9aa3ad; --color-rule: #2c3038;
+    --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
+    --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42;
+  }
+}
+body{letter-spacing:-0.01em}
+/* 머리띠: 흰 바탕, 얇은 괘선 */
+header{background:var(--panel);border-bottom:1px solid var(--line);box-shadow:none}
+/* 큰 탭과 작은 탭 모두 알약: 고른 탭은 검은 알약에 흰 글자 */
+nav{gap:4px;padding-bottom:10px}
+nav button{border:0;border-radius:999px;padding:7px 16px;font-weight:600;color:var(--ink-2)}
+nav button:hover{background:var(--color-paper-3);color:var(--ink)}
+nav button.on{background:var(--ink);color:var(--panel);border-bottom-color:transparent;font-weight:700}
+.segtabs{gap:6px;border-bottom:0;margin:8px 0 14px;padding:2px 0}
+.segtabs button{border:0;border-radius:999px;padding:7px 16px;color:var(--ink-2);font-weight:600}
+.segtabs button:hover{background:var(--color-paper-3);color:var(--ink)}
+.segtabs button.on{background:var(--ink);color:var(--panel);border-bottom-color:transparent;font-weight:700}
+/* 카드: 테두리·그림자 없이 둥근 흰 장 */
+.card{background:var(--panel);border:0;border-radius:var(--radius-card);box-shadow:none;padding:24px}
+.mcard,.eq,.pt,.netside{border-radius:16px}
+h2{font-size:18px} h3{color:var(--ink)}
+/* 숫자 카드: 위에 이름표, 가운데 큰 숫자, 아래 파란 보조 문구 */
+.mini{gap:10px;border-top:0;border-bottom:0;padding:4px 0}
+.mini div,.mini div:first-child,.mini div:nth-child(3),.dstat .mini div:nth-child(3),.dstat.d-data .mini div{display:flex;flex-direction:column;background:var(--bg);border:0;border-radius:16px;padding:14px 16px}
+.mini small,.dstat .mini small{color:var(--color-accent);font-weight:600;font-size:12px;margin-top:2px}
+.mini span{order:-1;font-size:13px;color:var(--ink-2);margin-bottom:4px}
+.mini b{font-size:24px;line-height:1.2}
+.kpirow div{border-left-color:var(--line)}
+.kpirow small{color:var(--color-accent);font-weight:600}
+/* 목록 줄: 둥근 줄, 고르거나 올리면 옅은 회색 */
+.item{border-bottom:0;border-radius:14px;padding:10px 12px;margin:2px 0}
+.item:hover{background:var(--bg)} .item:hover .t{color:var(--ink)}
+.item.sel{background:var(--bg)} .item.sel .t{color:var(--ink);font-weight:700}
+/* 입력·버튼 */
+input,select,textarea{background:var(--bg);border:1px solid transparent;border-radius:12px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-accent);box-shadow:0 0 0 3px color-mix(in oklab,var(--color-accent) 22%,transparent);background:var(--panel)}
+button.primary{background:var(--color-accent);color:var(--color-accent-ink);border:0;border-radius:12px;box-shadow:none;font-weight:700;padding:10px 18px}
+button.primary:hover{background:color-mix(in oklab,var(--color-accent) 88%,var(--ink))}
+button.ghost{background:var(--bg);border:0;border-radius:12px;font-weight:600}
+button.ghost:hover{background:var(--color-paper-3)}
+.chip,.fuchip,.fukind{border-radius:8px}
+.actbar a,.actbar button:not(.primary){background:var(--bg);border:0;border-radius:12px;font-weight:600}
+.actbar a:hover,.actbar button:not(.primary):hover{background:var(--color-paper-3)}
+.filterchips button,.fustat button,.netmode button{border-radius:999px}
+/* 머리글자 아바타(위원 목록·위원 머리말) */
+.ava{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;font-weight:700;font-size:17px;background:var(--ava,#3182f6)}
+.ava.lg{width:64px;height:64px;border-radius:18px;font-size:26px}
+.item.withava{display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 12px;align-items:start}
+.item.withava .ava{grid-row:1 / span 4;margin-top:2px}
+.phead{display:flex;align-items:center;gap:16px;margin-bottom:6px}
+.phead h2{margin:0;font-size:24px}
+.phead .ps{color:var(--ink-2);font-size:14px;margin-top:2px}
+.phead .pact{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+/* 대시보드 머리·제목 카드의 굵은 먹선은 새 분위기에서 빼고 얇은 괘선만 */
+.dhead{border-top:0;padding-top:4px}
+.tcard{border-top:1px solid var(--line)}
+@media (max-width:560px){.phead{flex-wrap:wrap}.phead .pact{margin-left:0;width:100%}.ava.lg{width:52px;height:52px;font-size:22px}}
 </style>
 </head>
 <body>
@@ -2056,11 +2135,17 @@ async function loadMembers(force = false){
   if(keep) showMember(mbState.sel); else if(mbState.rows.length) showMember(mbState.rows[0].name);
   else $("#mbDetail").innerHTML = '<div class="card empty">이 범위에는 의원 발언이 없습니다.</div>';
 }
+// 위원 머리글자 아바타: 이름으로 늘 같은 색(흰 글자와 대비 3:1 이상인 짙은 색만)
+const AVA_COLORS = ["#0a9a5f", "#0e8fa0", "#2f6fe4", "#6b55e0", "#c2410c", "#be185d"];
+function avatar(name, cls = ""){
+  const n = String(name || "?"), h = [...n].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return `<span class="ava${cls ? " " + cls : ""}" style="--ava:${AVA_COLORS[h % AVA_COLORS.length]}" aria-hidden="true">${esc(n.slice(0, 1))}</span>`;
+}
 function renderMemberList(){
   const f = $("#mbq").value.trim(), rows = mbState.rows || [];
   const hit = r => !f || (r.name + r.top_issues.map(i => i.label).join(" ") + r.keywords.join(" ")).includes(f);
-  $("#mbList").innerHTML = rows.filter(hit).map(r => `<div class="item ${r.name === mbState.sel ? "sel" : ""}" tabindex="0" role="button" data-name="${esc(r.name)}">
-      <div class="d">질의 ${fmt(r.counts.questions)}<span class="sep"></span>회의 ${fmt(r.counts.meetings)}${r.counts.promises ? `<span class="sep"></span>받아낸 약속 ${fmt(r.counts.promises)}` : ""}</div>
+  $("#mbList").innerHTML = rows.filter(hit).map(r => `<div class="item withava ${r.name === mbState.sel ? "sel" : ""}" tabindex="0" role="button" data-name="${esc(r.name)}">
+      ${avatar(r.name)}<div class="d">질의 ${fmt(r.counts.questions)}<span class="sep"></span>회의 ${fmt(r.counts.meetings)}${r.counts.promises ? `<span class="sep"></span>받아낸 약속 ${fmt(r.counts.promises)}` : ""}</div>
       <div class="t">${esc(r.name)} 의원</div>
       <div class="h">${chips(r.top_issues.slice(0, 2).map(i => i.label), "member")}${r.perspectives[0] ? `<span class="chip line">${esc(r.perspectives[0].label)}</span>` : ""}</div>
       ${r.keywords.length ? `<div class="h muted" style="font-size:12px">${esc(r.keywords.slice(0, 4).join(", "))}</div>` : ""}</div>`).join("")
@@ -2086,13 +2171,14 @@ async function showMember(name){
   const allSess = SESSIONS.map(x => x.session_no).sort((a, b) => a - b);
   $("#mbDetail").innerHTML = `
     <div class="card">
-      <div class="muted" style="font-size:13px">${esc($("#mbScopeLabel").textContent)}</div>
-      <h2 style="margin:2px 0 6px;font-size:20px">${esc(d.name)} 의원</h2>
-      <p style="margin:0 0 8px">${esc(d.headline)}</p>
+      <div class="phead">${avatar(d.name, "lg")}
+        <div><h2>${esc(d.name)} 의원</h2>
+          <div class="ps">${esc($("#mbScopeLabel").textContent)} · 질의 ${fmt(c.questions)}건 · 회의 ${fmt(c.meetings)}회</div></div>
+        <div class="pact"><button class="ghost" onclick="briefMemberFrom(${jsq(d.name)})">국감 브리핑</button>
+          <button class="ghost" onclick="copyLink()">링크 복사</button></div></div>
+      <p style="margin:12px 0 6px">${esc(d.headline)}</p>
       <div class="row" style="gap:12px;font-size:13px">
-        <button class="link" onclick="briefMemberFrom(${jsq(d.name)})">이 의원 국감 브리핑</button>
         <button class="link" onclick="gotoKg(kgIri.member(${jsq(d.name)}))">지식그래프에서 관계 보기</button>
-        <button class="link" onclick="copyLink()">이 화면 링크 복사</button>
       </div>
       <div class="mini">
         <div><b>${fmt(c.questions)}</b><span>질의</span></div>
