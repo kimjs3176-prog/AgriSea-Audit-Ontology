@@ -189,7 +189,7 @@ def test_list_items_are_keyboard_accessible(store, settings):
     Tab으로 포커스를 받고(tabindex), Enter·Space로 열리게(role=button + 공통 키 처리) 한다."""
     html = TestClient(create_app(settings, store)).get("/").text
     for marker in ('<div class="item ${m.id === selMeeting ? "sel" : ""}" tabindex="0" role="button"',
-                   '<div class="item ${r.name === mbState.sel ? "sel" : ""}" tabindex="0" role="button"',
+                   '<div class="item withava ${r.name === mbState.sel ? "sel" : ""}" tabindex="0" role="button"',
                    '<div class="item fuitem ${x.id === fuState.sel ? "sel" : ""}" tabindex="0" role="button"',
                    '<th class="rowh" tabindex="0" role="button"', '<div class="ot-row" tabindex="0" role="button"',
                    '<div class="item" tabindex="0" role="button" onclick="showEntity('):
