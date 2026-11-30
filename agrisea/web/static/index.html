@@ -831,6 +831,8 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --brand: #3182f6; --brand-weak: #e8f3ff;
   /* 추세 그래프(막대·흐름)도 파란 강조와 같은 계열로 */
   --seq: #3182f6; --seq-weak: #e8f3ff;
+  /* 발언 구성·발언 흐름 막대: 위원은 따뜻한 주황, 정부·기관은 청록(옆 파란 쟁점 막대와 구분), 진행·기타는 회색 두 단계 */
+  --spk-member: #ff8a3d; --spk-gov: #12b5a6; --spk-chair: #a7b0bb; --spk-other: #dde1e6;
   --font-display: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --font-body: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --radius-card: 20px; --radius-entry: 14px; --radius-pill: 10px;
@@ -841,6 +843,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --color-ink: #f2f4f6; --color-ink-2: #c5ccd4; --color-muted: #9aa3ad; --color-rule: #2c3038;
   --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
   --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
+  --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -848,6 +851,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
     --color-ink: #f2f4f6; --color-ink-2: #c5ccd4; --color-muted: #9aa3ad; --color-rule: #2c3038;
     --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
     --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
+    --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
   }
 }
 body{letter-spacing:-0.01em}
@@ -896,6 +900,14 @@ button.ghost:hover{background:var(--color-paper-3)}
 .readsize button[aria-pressed="true"]{background:var(--panel);box-shadow:0 1px 2px rgb(0 0 0 / .08)}
 .actbar a:hover,.actbar button:not(.primary):hover{background:var(--color-paper-3)}
 .filterchips button,.fustat button,.netmode button{border-radius:999px}
+/* 발언 구성 막대: 조금 두껍고 둥글게, 범례는 둥근 점 */
+.stack{height:14px;border-radius:8px;gap:3px;margin:10px 0 8px}
+.stack i{border-radius:4px}
+.stack i:first-child{border-radius:8px 4px 4px 8px} .stack i:last-child{border-radius:4px 8px 8px 4px}
+.legend{gap:6px 14px;font-size:12.5px}
+.legend i{width:10px;height:10px;border-radius:50%;margin-right:6px}
+.flowbar i.member{background:var(--spk-member)} .flowbar i.gov{background:var(--spk-gov)}
+.flowbar i.chair{background:var(--spk-chair)} .flowbar i.other{background:var(--spk-other)}
 /* 머리글자 아바타(위원 목록·위원 머리말) */
 .ava{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;font-weight:700;font-size:17px;background:var(--ava,#3182f6)}
 .ava.lg{width:64px;height:64px;border-radius:18px;font-size:26px}
@@ -1591,7 +1603,7 @@ function moreList(htmls, n, unit = "건", wrap = ""){
 function stackBar(parts){
   const total = parts.reduce((a, p) => a + p.value, 0) || 1;
   return `<div class="stack">${parts.filter(p => p.value).map(p => `<i style="flex:${p.value};background:${p.color}" data-tip="${esc(p.label)} ${fmt(p.value)} (${Math.round(p.value / total * 100)}%)"></i>`).join("")}</div>
-    <div class="legend">${parts.map(p => `<span><i style="background:${p.color}"></i>${esc(p.label)} ${Math.round(p.value / total * 100)}%</span>`).join("")}</div>`;
+    <div class="legend">${parts.filter(p => p.value).map(p => `<span><i style="background:${p.color}"></i>${esc(p.label)} ${Math.round(p.value / total * 100)}%</span>`).join("")}</div>`;
 }
 function columns(rows, {label = r => r.label, tip = r => ""} = {}){
   const max = Math.max(1, ...rows.map(r => r.count));
@@ -1693,10 +1705,10 @@ async function showMeeting(id, useLlm = false){
       ${segTabs("mTabs", [["sum", "요약"], ["full", "전체 회의록"], ["qa", `질의 차례 ${turns.length}`], ["cm", `약속·자료요구 ${s.commitments.length + s.data_requests.length}`], ["ag", `안건 ${nMain}`], ["mb", `의원별 관점 ${s.participants.members.length}`]])}
       <div class="segpanel on sumgrid" data-seg="mTabs" data-k="sum"><div>
         ${s.composition ? `<h3 style="margin-top:0">발언 구성</h3>${stackBar([
-          {label: "위원 질의", value: s.composition.member, color: "var(--member)"},
-          {label: "정부·기관 답변", value: s.composition.gov, color: "var(--gov)"},
-          {label: "위원장 진행", value: s.composition.chair, color: "var(--muted)"},
-          {label: "전문위원 등", value: s.composition.other, color: "var(--line)"}])}` : ""}
+          {label: "위원 질의", value: s.composition.member, color: "var(--spk-member)"},
+          {label: "정부·기관 답변", value: s.composition.gov, color: "var(--spk-gov)"},
+          {label: "위원장 진행", value: s.composition.chair, color: "var(--spk-chair)"},
+          {label: "전문위원 등", value: s.composition.other, color: "var(--spk-other)"}])}` : ""}
         <h3>핵심 쟁점</h3>${s.key_issues.length ? barsHtml(s.key_issues.slice(0, 6).map(i => ({id: i.id, label: i.label, count: i.count})), {onclick: "gotoIssue"}) : '<span class="muted">-</span>'}
         ${llm ? `<h3>Claude 서술형 요약</h3><p>${esc(llm.overview)}</p>
           <ul>${llm.key_agendas.map(a => `<li><b>${esc(a.agenda)}</b> — ${esc(a.summary)} ${a.outcome ? `<span class="chip gov">${esc(a.outcome)}</span>` : ""}</li>`).join("")}</ul>
@@ -1822,8 +1834,8 @@ function renderFlowbar(){
     html += `<i class="${u.is_commitment ? "promise" : typeGroup(u.speaker_type)}" style="flex:${Math.sqrt(u.text.length || 1).toFixed(1)}" data-i="${u.idx}" data-tip="<b>${esc(whoOf(u))}</b><br>${esc(cut(u.text, 70))}"></i>`;
   }
   $("#tFlow").innerHTML = t.utts.length < 3 ? "" : `<div class="flowbar" id="tFlowbar" role="navigation" aria-label="발언 흐름">${html}</div>
-    <div class="flowlegend"><span><i style="background:var(--member)"></i>위원</span><span><i style="background:var(--gov)"></i>정부·기관</span>
-      <span><i style="background:color-mix(in oklab,var(--brand) 45%,var(--panel))"></i>위원장</span><span><i style="background:var(--warn)"></i>정부 약속</span>
+    <div class="flowlegend"><span><i style="background:var(--spk-member)"></i>위원</span><span><i style="background:var(--spk-gov)"></i>정부·기관</span>
+      <span><i style="background:var(--spk-chair)"></i>위원장</span><span><i style="background:var(--warn)"></i>정부 약속</span>
       <span><i style="background:var(--ink);width:3px"></i>안건 경계</span><span class="muted">막대 폭 = 발언 길이, 누르면 그 발언으로 이동</span></div>`;
   const bar = $("#tFlowbar"); if(bar) bar.onclick = e => { const i = e.target.dataset?.i; if(i != null) jumpToUtt(+i) };
 }
