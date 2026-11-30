@@ -829,6 +829,8 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --color-accent: #3182f6; --color-accent-ink: #ffffff; --color-accent-soft: #e8f3ff; --color-focus: #3182f6;
   --color-on-fill: #ffffff;
   --brand: #3182f6; --brand-weak: #e8f3ff;
+  /* 추세 그래프(막대·흐름)도 파란 강조와 같은 계열로 */
+  --seq: #3182f6; --seq-weak: #e8f3ff;
   --font-display: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --font-body: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --radius-card: 20px; --radius-entry: 14px; --radius-pill: 10px;
@@ -838,14 +840,14 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --color-paper: #101114; --color-paper-2: #1b1d22; --color-paper-3: #262930;
   --color-ink: #f2f4f6; --color-ink-2: #c5ccd4; --color-muted: #9aa3ad; --color-rule: #2c3038;
   --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
-  --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42;
+  --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --color-paper: #101114; --color-paper-2: #1b1d22; --color-paper-3: #262930;
     --color-ink: #f2f4f6; --color-ink-2: #c5ccd4; --color-muted: #9aa3ad; --color-rule: #2c3038;
     --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
-    --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42;
+    --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
   }
 }
 body{letter-spacing:-0.01em}
