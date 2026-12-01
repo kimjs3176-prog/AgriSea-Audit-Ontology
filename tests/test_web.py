@@ -67,6 +67,9 @@ def test_meeting_question_targets_endpoint(store, settings, monkeypatch):
     assert all(v["kind"] in ("agency", "procedural", "expert", "deliberation") for v in t.values())
     assert any(v["orgs"] for v in t.values())
     assert c.get("/api/meetings/nope/targets").status_code == 404
+    # 배포마다 고정인 지식그래프 결과라 CDN이 담아 두게 한다(브라우저는 매번 다시 확인)
+    cc = c.get("/api/meetings/SAMPLE-2025-1014/targets").headers["cache-control"]
+    assert "s-maxage=86400" in cc and "max-age=0" in cc
     html = c.get("/").text
     assert "function targetChip" in html and "/targets`" in html
     # 칩을 누르면 같은 대상 질의만 거른다(거르기 상태는 회의록 거르기와 함께 풀린다)
