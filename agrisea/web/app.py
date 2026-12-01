@@ -52,6 +52,10 @@ class KGCache:
             self._kg, self._dirty = None, True
 
 
+# 회의별 질의 대상: 브라우저는 매번 다시 묻고(max-age=0), CDN만 하루 담아 둔다(배포가 바뀌면 새로 시작)
+TARGETS_CACHE = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
+
+
 def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
     settings = settings or get_settings()
     storage = "memory"
@@ -160,11 +164,15 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         return {"meeting": m, "utterances": store.utterances(meeting_id=meeting_id)}
 
     @app.get("/api/meetings/{meeting_id}/targets")
-    def meeting_targets(meeting_id: str):
-        """회의의 질의마다 질의 대상(기관·회의 진행·진술인·위원 간 논의). 지식그래프에서 읽어 회의록 화면이 뒤늦게 붙인다."""
+    def meeting_targets(meeting_id: str, response: Response):
+        """회의의 질의마다 질의 대상(기관·회의 진행·진술인·위원 간 논의). 지식그래프에서 읽어 회의록 화면이 뒤늦게 붙인다.
+
+        지식그래프는 배포마다 고정이라(새 배포는 CDN 캐시를 새로 시작) CDN이 하루 담아 두게 해,
+        서버리스 첫 호출의 그래프 열기(2~3초)를 같은 회의를 여는 다음 사람부터 건너뛴다."""
         from ..ontology import question_targets
         if not store.meeting(meeting_id):
             raise HTTPException(404, "회의를 찾을 수 없습니다.")
+        response.headers["Cache-Control"] = TARGETS_CACHE
         return {"targets": kg_call(lambda kg: question_targets(kg, meeting_id))}
 
     @app.get("/api/meetings/{meeting_id}/summary")
