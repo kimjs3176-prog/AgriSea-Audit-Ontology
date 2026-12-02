@@ -1,15 +1,15 @@
 {
-  "hash": "v33:p1:af9d5c8407bb037045cf076e8c3fb3fd4518675d33c73884a4190616264c32ac",
-  "exported_at": "2026-11-28T03:03:45+00:00",
-  "size_bytes": 7316170,
-  "kg_triples": 613625,
-  "kg_inferred": 118689,
-  "meetings": 120,
-  "parsed": 120,
-  "utterances": 53281,
-  "commitments": 576,
-  "questions": 11365,
+  "hash": "v33:p1:327c3833c5817c7553948b9db5dcb89600a07b115293b63fe74608ea26815df9",
+  "exported_at": "2026-12-02T22:08:24+00:00",
+  "size_bytes": 7385795,
+  "kg_triples": 617809,
+  "kg_inferred": 119499,
+  "meetings": 121,
+  "parsed": 121,
+  "utterances": 53643,
+  "commitments": 579,
+  "questions": 11444,
   "programs": 175,
   "date_min": "2024-06-20",
-  "date_max": "2026-11-12"
+  "date_max": "2026-11-24"
 }
