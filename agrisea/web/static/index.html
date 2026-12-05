@@ -833,6 +833,8 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --seq: #3182f6; --seq-weak: #e8f3ff;
   /* 발언 구성·발언 흐름 막대: 위원은 따뜻한 주황, 정부·기관은 청록(옆 파란 쟁점 막대와 구분), 진행·기타는 회색 두 단계 */
   --spk-member: #ff8a3d; --spk-gov: #12b5a6; --spk-chair: #a7b0bb; --spk-other: #dde1e6;
+  /* 본문의 위원 이름: 막대와 같은 주황 계열이되 흰 바탕 글자 대비 4.5:1 이상인 진한 주황 */
+  --spk-member-ink: #c2410c; --spk-member-weak: #fff1e6;
   --font-display: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --font-body: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --radius-card: 20px; --radius-entry: 14px; --radius-pill: 10px;
@@ -844,6 +846,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
   --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
   --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
+  --spk-member-ink: #ffa569; --spk-member-weak: #3a2414;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -852,6 +855,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
     --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
     --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
     --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
+    --spk-member-ink: #ffa569; --spk-member-weak: #3a2414;
   }
 }
 body{letter-spacing:-0.01em}
@@ -908,6 +912,10 @@ button.ghost:hover{background:var(--color-paper-3)}
 .legend i{width:10px;height:10px;border-radius:50%;margin-right:6px}
 .flowbar i.member{background:var(--spk-member)} .flowbar i.gov{background:var(--spk-gov)}
 .flowbar i.chair{background:var(--spk-chair)} .flowbar i.other{background:var(--spk-other)}
+/* 회의록 본문·주요 발언·인용·질의 말풍선의 위원 이름도 주황으로(막대와 같은 계열) */
+.turn.member .tw b,.pt.member .who,.quote.member .who,.bubble.q .who{color:var(--spk-member-ink)}
+.turn.member .av{background:var(--spk-member-weak);color:var(--spk-member-ink)}
+.quote.member{border-color:var(--spk-member)}
 /* 머리글자 아바타(위원 목록·위원 머리말) */
 .ava{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;font-weight:700;font-size:17px;background:var(--ava,#3182f6)}
 .ava.lg{width:64px;height:64px;border-radius:18px;font-size:26px}
