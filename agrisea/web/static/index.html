@@ -834,7 +834,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
   /* 발언 구성·발언 흐름 막대: 위원은 따뜻한 주황, 정부·기관은 청록(옆 파란 쟁점 막대와 구분), 진행·기타는 회색 두 단계 */
   --spk-member: #ff8a3d; --spk-gov: #12b5a6; --spk-chair: #a7b0bb; --spk-other: #dde1e6;
   /* 본문의 위원 이름: 막대와 같은 주황 계열이되 흰 바탕 글자 대비 4.5:1 이상인 진한 주황 */
-  --spk-member-ink: #c2410c; --spk-member-weak: #fff1e6;
+  --spk-member-ink: #c2410c; --spk-member-weak: #fff1e6; --member: var(--spk-member-ink); --member-weak: var(--spk-member-weak);
   --font-display: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --font-body: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --radius-card: 20px; --radius-entry: 14px; --radius-pill: 10px;
@@ -846,7 +846,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
   --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
   --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
-  --spk-member-ink: #ffa569; --spk-member-weak: #3a2414;
+  --spk-member-ink: #ffa569; --spk-member-weak: #3a2414; --member: var(--spk-member-ink); --member-weak: var(--spk-member-weak);
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -855,7 +855,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
     --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
     --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
     --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
-    --spk-member-ink: #ffa569; --spk-member-weak: #3a2414;
+    --spk-member-ink: #ffa569; --spk-member-weak: #3a2414; --member: var(--spk-member-ink); --member-weak: var(--spk-member-weak);
   }
 }
 body{letter-spacing:-0.01em}
@@ -998,6 +998,19 @@ button.primary:active,button.ghost:active,.actbar a:active,.actbar button:active
 /* 움직임 줄이기: 움직임 없이 색만 바뀐다 */
 @media (prefers-reduced-motion: reduce){
   button,a,.item,.dr,.ci,.mcard,.card,.tcard{transform:none!important}
+}
+/* Accessibility integration: preserve desktop density. */
+[role="button"]:focus-visible,.graph-access button:focus-visible,.graph-access summary:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.fnode:focus-visible .fn{stroke:var(--color-focus);stroke-width:3px;vector-effect:non-scaling-stroke}
+.bars .hit:focus-visible > *{outline:2px solid var(--color-focus);outline-offset:-2px}
+.graph-access{margin:6px 0;color:var(--ink);font-size:14px}
+.graph-access summary{cursor:pointer;color:var(--color-accent-text);padding:8px 0}
+.graph-access button{display:block;width:100%;text-align:left;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;padding:8px;min-height:44px;cursor:pointer}
+.graph-relations{font-size:13px;color:var(--ink-2);margin:4px 0 10px;overflow-wrap:anywhere}
+@media(max-width:860px),(pointer:coarse){
+  .rowlist .r[role="button"],.nl[role="button"],.ot-row[role="button"],.graph-access summary,.fulegend button,.rowlink{min-height:44px;min-width:44px}
+  .rowlink{white-space:normal;text-align:left}
+  .graph-access summary{display:list-item;align-content:center}
 }
 </style>
 </head>
@@ -1671,7 +1684,7 @@ async function gotoUtt(id, idx){
 // ── 공통 표시 도구: 카드형 문장, 접기, 구성 막대 ──
 const TYPE_CLS = t => t === "member" ? "member" : (["official", "witness"].includes(t) ? "gov" : (t ? "staff" : ""));
 function pointCards(items){
-  return `<div class="points">${items.map(p => `<div class="pt ${TYPE_CLS(p.speaker_type)}" onclick="this.classList.toggle('open')">
+  return `<div class="points">${items.map(p => `<div class="pt ${TYPE_CLS(p.speaker_type)}" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))">
     <div class="who">${esc(p.speaker || "")}${p.date ? `<span class="meta">${dot(p.date)}</span>` : ""}${chips(p.issues)}</div>
     <div class="txt">${esc(p.text)}</div></div>`).join("")}</div>`;
 }
@@ -1738,7 +1751,7 @@ function turnsHtml(mid, turns){
   const cards = turns.map((t, i) => `<div class="tcard" id="tc${i}">
       <div class="th"><b>${esc(t.member)} 위원</b>${chips(t.issues)}<span class="meta">질문 ${fmt(t.questions)}${t.commitments ? `<span class="sep"></span>약속 ${fmt(t.commitments)}` : ""}${t.data_requests ? `<span class="sep"></span>자료요구 ${fmt(t.data_requests)}` : ""}</span>
         <button class="link" onclick="gotoUtt(${jsq(mid)}, ${t.start_idx})">원문 보기</button></div>
-      <ol>${t.items.map(x => `<li class="${x.short ? "short" : ""}${x.commitment ? " promise" : ""}" onclick="gotoUtt(${jsq(mid)}, ${x.idx})">
+      <ol>${t.items.map(x => `<li class="${x.short ? "short" : ""}${x.commitment ? " promise" : ""}" role="button" tabindex="0" onclick="gotoUtt(${jsq(mid)}, ${x.idx})">
         <div class="q">${easy(x.q)}</div>${x.a ? `<div class="a"><span class="lbl">답</span>${x.short ? "" : `<span class="who">${esc(x.answerer)}</span>`}${easy(x.a)}${x.commitment ? ' <span class="chip warn">약속</span>' : ""}</div>` : ""}</li>`).join("")}</ol></div>`).join("");
   return nav + `<div class="scrollbox tall">${cards}</div>`;
 }
@@ -1816,9 +1829,9 @@ async function showMeeting(id, useLlm = false){
       </div>
       <div class="segpanel scrollbox tall" data-seg="mTabs" data-k="cm">
         <h3 style="margin-top:0">정부 약속 ${s.commitments.length}건</h3>
-        <div class="points">${s.commitments.map(c => `<div class="pt warn" onclick="this.classList.toggle('open')"><div class="who">${esc(c.speaker)}${chips(c.issues)}</div><div class="txt">${esc(c.text)}</div></div>`).join("") || '<div class="muted">-</div>'}</div>
+        <div class="points">${s.commitments.map(c => `<div class="pt warn" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">${esc(c.speaker)}${chips(c.issues)}</div><div class="txt">${esc(c.text)}</div></div>`).join("") || '<div class="muted">-</div>'}</div>
         <h3>위원 자료요구 ${s.data_requests.length}건</h3>
-        <div class="points">${s.data_requests.map(d => `<div class="pt member" onclick="this.classList.toggle('open')"><div class="who">${esc(d.member)} 위원</div><div class="txt">${esc(d.text)}</div></div>`).join("") || '<div class="muted">-</div>'}</div>
+        <div class="points">${s.data_requests.map(d => `<div class="pt member" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">${esc(d.member)} 위원</div><div class="txt">${esc(d.text)}</div></div>`).join("") || '<div class="muted">-</div>'}</div>
       </div>
       <div class="segpanel" data-seg="mTabs" data-k="mb">
         <p class="sub">이 회의에서 질의한 의원별 관심 쟁점·질의 관점·핵심어와 예상 질문, 전체 기간 분석은 의원 분석에서</p>
@@ -2096,7 +2109,7 @@ let searchState = null;
 function hitCard(u, q){
   const who = u.speaker_role === "위원" ? `${u.speaker_name} 위원` : `${u.speaker_role} ${u.speaker_name}`;
   const flags = (u.is_commitment ? '<span class="chip warn">약속</span>' : "") + (u.is_data_request ? '<span class="chip warn">자료요구</span>' : "");
-  return `<div class="pt ${u.is_commitment ? "warn" : TYPE_CLS(u.speaker_type)}" onclick="this.classList.toggle('open')">
+  return `<div class="pt ${u.is_commitment ? "warn" : TYPE_CLS(u.speaker_type)}" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))">
     <div class="who">${esc(who)} ${flags}</div>${u.agenda ? `<div class="hit-ag" title="${esc(u.agenda)}">안건 · ${esc(cutAgenda(u.agenda, 60))}</div>` : ""}<div class="txt hit-snip">${snippet(u.text, q)}</div></div>`;
 }
 function renderSearch(){
@@ -2132,13 +2145,30 @@ async function doSearch(){
   renderSearch();
 }
 // 목록 항목(div·th에 role="button")을 키보드로도 고른다: Tab으로 옮겨 가고 Enter·Space로 연다
+let spaceTarget = null;
+const customButton = t => t instanceof Element &&
+  t.matches('[role="button"][tabindex="0"]:not(button):not(a):not(input)');
+function activateCustom(t){
+  t.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, view:window}));
+}
 document.addEventListener("keydown", e => {
   const t = e.target;
-  // SVG 흐름도 노드는 자체 처리(onkeydown)가 있어 HTML 요소만
-  if((e.key === "Enter" || e.key === " ") && t instanceof HTMLElement && t.matches('[role="button"][tabindex]:not(button)')){
-    e.preventDefault(); t.click();
+  if(e.defaultPrevented || e.isComposing || !customButton(t)) return;
+  if(e.key !== "Enter" && e.key !== " ") return;
+  e.preventDefault();
+  if(e.repeat) return;
+  if(e.key === "Enter") activateCustom(t);
+  else spaceTarget = t;
+});
+document.addEventListener("keyup", e => {
+  if(e.key !== " ") return;
+  const t = spaceTarget; spaceTarget = null;
+  if(t && t === e.target && t.isConnected && document.activeElement === t){
+    e.preventDefault(); activateCustom(t);
   }
 });
+document.addEventListener("focusout", e => { if(spaceTarget === e.target) spaceTarget = null });
+window.addEventListener("blur", () => { spaceTarget = null });
 $("#qBtn").onclick = doSearch; $("#q").onkeydown = e => { if(e.key === "Enter") doSearch() };
 
 // ── 쟁점 ──
@@ -2320,8 +2350,8 @@ async function showMember(name){
           <div><h3 style="margin-top:0">대표 질의와 정부 답변</h3><p class="sub">쟁점이 많고 실질 답변·약속이 나온 대화 순</p>
             <div class="scrollbox tall">${d.top_questions.map(q => `<div class="chat-day"><span>${dot(q.date)}<span class="sep"></span><button class="link" onclick="gotoMeeting(${jsq(q.meeting_id)})">회의 보기</button></span></div>${qaHtml(q)}`).join("") || '<div class="empty">-</div>'}</div></div>
           <div><h3 style="margin-top:0">받아낸 정부 약속 ${d.promises.length}건<span class="sep"></span>자료요구 ${d.data_requests.length}건</h3>
-            <div class="scrollbox tall"><div class="points" style="grid-template-columns:1fr">${d.promises.map(p => `<div class="pt warn" onclick="this.classList.toggle('open')"><div class="who">${esc(p.speaker)}<span class="meta">${dot(p.date)}</span></div><div class="txt">${esc(p.text)}</div></div>`).join("")}
-              ${d.data_requests.map(x => `<div class="pt member" onclick="this.classList.toggle('open')"><div class="who">자료요구<span class="meta">${dot(x.date)}</span></div><div class="txt">${esc(x.text)}</div></div>`).join("")}</div>
+            <div class="scrollbox tall"><div class="points" style="grid-template-columns:1fr">${d.promises.map(p => `<div class="pt warn" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">${esc(p.speaker)}<span class="meta">${dot(p.date)}</span></div><div class="txt">${esc(p.text)}</div></div>`).join("")}
+              ${d.data_requests.map(x => `<div class="pt member" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">자료요구<span class="meta">${dot(x.date)}</span></div><div class="txt">${esc(x.text)}</div></div>`).join("")}</div>
               ${d.promises.length + d.data_requests.length ? "" : '<div class="empty">-</div>'}</div></div>
         </div>
       </div>
@@ -2368,7 +2398,7 @@ function flowRender(box, spec){
   const L = spec.links.filter(l => N.has(l.s) && N.has(l.t) && l.w > 0).map(l => ({...l, S: N.get(l.s), T: N.get(l.t)}));
   L.forEach(l => { l.S.out += l.w; l.T.inn += l.w; l.S.outs.push(l); l.T.ins.push(l) });
   cols.forEach(c => c.nodes = c.nodes.filter(n => n.inn + n.out > 0));
-  if(!cols[1].nodes.length){ box.innerHTML = '<div class="empty">연결할 자료가 없습니다.</div>'; return }
+  if(!cols[1].nodes.length){ if(box.nextElementSibling?.classList.contains("graph-access")) box.nextElementSibling.remove(); box.innerHTML = '<div class="empty">연결할 자료가 없습니다.</div>'; return }
   cols[1].nodes.forEach((n, i) => n.order = i);
   for(const ci of [0, 2]){
     for(const n of cols[ci].nodes){ const ls = ci ? n.ins : n.outs, s = ls.reduce((a, l) => a + l.w, 0) || 1; n.order = ls.reduce((a, l) => a + (ci ? l.S : l.T).order * l.w, 0) / s }
@@ -2408,7 +2438,34 @@ function flowRender(box, spec){
       <rect class="fn k-${n.kind}" x="${n.x}" y="${r1(n.y)}" width="${NW}" height="${r1(n.h)}" rx="2"/>
       <rect x="${ci === 0 ? 4 : n.x}" y="${r1(n.cy - SLOT / 2)}" width="${ci === 0 ? n.x + NW - 4 : padR}" height="${SLOT}" fill="transparent"/>${label(n, ci)}</g>`).join("")).join("");
   const titles = cols.map((c, ci) => `<text class="ctitle" x="${ci === 0 ? xs[0] + NW : ci === 1 ? xs[1] + NW / 2 : xs[2]}" y="14" text-anchor="${ci === 0 ? "end" : ci === 1 ? "middle" : "start"}">${esc(c.title)}</text>`).join("");
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${Math.ceil(H + top + 8)}" role="img" aria-label="${esc(spec.aria || "관계 흐름도")}">${titles}<g>${paths}</g><g>${nodes}</g></svg>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${Math.ceil(H + top + 8)}" role="group" aria-label="${esc(spec.aria || "관계 흐름도")}">${titles}<g>${paths}</g><g>${nodes}</g></svg>`;
+  const oldAlt = box.nextElementSibling?.classList.contains("graph-access") ? box.nextElementSibling : null;
+  const oldFocus = oldAlt?.contains(document.activeElement) ? document.activeElement : null;
+  const oldId = oldFocus?.dataset.flowId;
+  const alt = document.createElement("details");
+  alt.className = "graph-access";
+  const summary = document.createElement("summary");
+  summary.textContent = "목록으로 관계 탐색";
+  alt.append(summary);
+  for(const c of cols){
+    const heading = document.createElement("h3"); heading.textContent = c.title; alt.append(heading);
+    for(const n of c.nodes){
+      const button = document.createElement("button"); button.type = "button";
+      button.dataset.flowId = n.id; button.textContent = n.label;
+      button.addEventListener("click", () => spec.onPick && spec.onPick(n));
+      const info = document.createElement("div"); info.className = "graph-relations";
+      info.textContent = [...n.ins, ...n.outs].map(l =>
+        l.S.label + " → " + l.T.label + ": " + fmt(l.w) + (spec.unit || "회")).join(" · ");
+      alt.append(button, info);
+    }
+  }
+  if(oldAlt){
+    alt.open = oldAlt.open; oldAlt.replaceWith(alt);
+    if(oldFocus){
+      const target = oldId ? Array.from(alt.querySelectorAll("button")).find(b => b.dataset.flowId === oldId) : summary;
+      (target || summary).focus({preventScroll:true});
+    }
+  } else box.after(alt);
   // 가리키면 그 항목과 이어진 띠·항목만 강조
   const svg = box.querySelector("svg");
   const focus = id => {
@@ -2421,7 +2478,7 @@ function flowRender(box, spec){
     g.onmouseenter = g.onfocus = () => focus(g.dataset.id);
     g.onmouseleave = g.onblur = () => focus(null);
     g.onclick = () => spec.onPick && spec.onPick(N.get(g.dataset.id));
-    g.onkeydown = e => { if(e.key === "Enter") g.onclick() };
+    /* Shared keyboard handler handles SVG and HTML buttons. */
   });
   svg.querySelectorAll(".fl").forEach(p => { p.onmouseenter = () => { focus(null); box.classList.add("hl"); p.classList.add("on") }; p.onmouseleave = () => focus(null) });
 }
@@ -2512,7 +2569,7 @@ function netSide(data){
     .slice(0, 5);
   const block = (title, rows) => { const max = Math.max(1, ...rows.map(r => r.w)); return `<h3>${title}</h3>${rows.map(r => {
       const iss = r.from.kind === "issue" ? r.from : r.to;
-      return `<div class="nl" onclick="gotoIssue(${jsq(iss.id.slice(6))})" data-tip="${esc(r.from.label)} → ${esc(r.to.label)} · ${fmt(r.w)}회">
+      return `<div class="nl" role="button" tabindex="0" onclick="gotoIssue(${jsq(iss.id.slice(6))})" data-tip="${esc(r.from.label)} → ${esc(r.to.label)} · ${fmt(r.w)}회">
         <div class="nl-t"><span>${esc(r.from.label)}</span><i>→</i><span>${esc(r.to.label)}</span><b>${fmt(r.w)}</b></div>
         <span class="nl-bar" style="width:${Math.max(4, r.w / max * 100)}%"></span></div>` }).join("")}` };
   $("#netSide").innerHTML = `<div class="muted" style="font-size:13px">가장 강한 연결, 누르면 쟁점 분석</div>`
@@ -2948,14 +3005,14 @@ $("#bBtn").onclick = async () => {
     </div>
     <div class="segpanel scrollbox tall" data-seg="bTabs" data-k="cm">
       ${Object.keys(orgs).length ? `<div class="legend" style="margin-bottom:8px">${Object.entries(orgs).sort((a, b) => b[1].length - a[1].length).map(([o, xs]) => `<span><b>${esc(o)}</b> ${xs.length}건</span>`).join("")}</div>` : ""}
-      <div class="points">${b.commitments.map(x => `<div class="pt warn" onclick="this.classList.toggle('open')"><div class="who">${esc(x.speaker)}<span class="meta">${dot(x.date)}</span>${chips(x.issues)}</div><div class="txt">${esc(x.text)}</div></div>`).join("") || '<div class="empty">-</div>'}</div>
+      <div class="points">${b.commitments.map(x => `<div class="pt warn" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">${esc(x.speaker)}<span class="meta">${dot(x.date)}</span>${chips(x.issues)}</div><div class="txt">${esc(x.text)}</div></div>`).join("") || '<div class="empty">-</div>'}</div>
     </div>
     <div class="segpanel" data-seg="bTabs" data-k="mt">
       <div class="grid g2">
         <div><h3 style="margin-top:0">질의한 위원</h3>${b.active_members.length ? barsHtml(b.active_members.map(m => ({id: m.name, label: m.name + " 위원", count: m.count})), {onclick: "briefMember"}) : "-"}
           <p class="muted" style="font-size:13px">위원 이름을 누르면 그 위원의 브리핑(질의 쟁점·질의응답·관련 회의)으로 바뀝니다.</p></div>
         <div><h3 style="margin-top:0">관련 회의 <span class="muted" style="font-weight:400;font-size:13px">관련 발언 수</span></h3>
-          <div class="rowlist scrollbox" style="--box-h:420px">${moreList(b.meetings.map(m => `<div class="r" onclick="gotoMeeting(${jsq(m.id)})"><span class="d">${dot(m.date)}</span><span>${esc(meetingShort(m))}</span><span class="n">${fmt(m.count || 0)}건</span></div>`), 10, "개 회의") || "-"}</div></div>
+          <div class="rowlist scrollbox" style="--box-h:420px">${moreList(b.meetings.map(m => `<div class="r" role="button" tabindex="0" onclick="gotoMeeting(${jsq(m.id)})"><span class="d">${dot(m.date)}</span><span>${esc(meetingShort(m))}</span><span class="n">${fmt(m.count || 0)}건</span></div>`), 10, "개 회의") || "-"}</div></div>
       </div>
     </div>
   </div>`;
@@ -3069,7 +3126,7 @@ function renderOntoRules(){
 function renderOntoSchemes(){
   $("#oSchemes").innerHTML = onto.summary.schemes.map(sc => {
     const kids = {}; sc.concepts.forEach(c => (kids[c.broader || ""] ||= []).push(c));
-    const row = (c, d) => `<div class="ot-row" style="--d:${d}" onclick="showEntity(${jsq(c.iri)})"><span>${esc(c.label)}</span><span class="num">${fmt(c.count)}</span></div>`
+    const row = (c, d) => `<div class="ot-row" style="--d:${d}" role="button" tabindex="0" onclick="showEntity(${jsq(c.iri)})"><span>${esc(c.label)}</span><span class="num">${fmt(c.count)}</span></div>`
       + (kids[c.iri] || []).sort((a, b) => b.count - a.count).map(k => row(k, d + 1)).join("");
     return `<div><h3 style="margin-top:0">${esc(sc.label)}</h3><div class="otree">${(kids[""] || []).sort((a, b) => b.count - a.count).map(c => row(c, 0)).join("")}</div></div>`;
   }).join("");
