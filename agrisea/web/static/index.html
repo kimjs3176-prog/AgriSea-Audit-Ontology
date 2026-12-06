@@ -835,6 +835,8 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --spk-member: #ff8a3d; --spk-gov: #12b5a6; --spk-chair: #a7b0bb; --spk-other: #dde1e6;
   /* 본문의 위원 이름: 막대와 같은 주황 계열이되 흰 바탕 글자 대비 4.5:1 이상인 진한 주황 */
   --spk-member-ink: #c2410c; --spk-member-weak: #fff1e6;
+  /* 위원 색(칩·핵심어·관점 막대·위원 카드·쟁점 흐름) 전체를 같은 주황으로 */
+  --member: var(--spk-member-ink); --member-weak: var(--spk-member-weak);
   --font-display: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --font-body: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
   --radius-card: 20px; --radius-entry: 14px; --radius-pill: 10px;
@@ -846,7 +848,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
   --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
   --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
   --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
-  --spk-member-ink: #ffa569; --spk-member-weak: #3a2414;
+  --spk-member-ink: #ffa569; --spk-member-weak: #3a2414; --member: #ffa569; --member-weak: #3a2414;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -855,7 +857,7 @@ table.ledger.compact .rowlink{white-space:nowrap}
     --color-accent: #4c9aff; --color-accent-ink: #0b1220; --color-accent-soft: #1d2c42; --color-focus: #4c9aff;
     --color-on-fill: #101114; --brand: #4c9aff; --brand-weak: #1d2c42; --seq: #4c9aff; --seq-weak: #1d2c42;
     --spk-member: #ff9c5b; --spk-gov: #2cc7b8; --spk-chair: #6f7884; --spk-other: #3a3f47;
-    --spk-member-ink: #ffa569; --spk-member-weak: #3a2414;
+    --spk-member-ink: #ffa569; --spk-member-weak: #3a2414; --member: #ffa569; --member-weak: #3a2414;
   }
 }
 body{letter-spacing:-0.01em}
