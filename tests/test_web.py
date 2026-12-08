@@ -263,3 +263,22 @@ def test_readme_documents_meeting_targets(store, settings):
     app = create_app(settings, store)
     assert any(getattr(r, "path", "") == "/api/meetings/{meeting_id}/targets" for r in app.routes)
     assert 'get("q")' in TestClient(app).get("/").text
+
+
+def test_meeting_summary_upgrades_old_cache_and_marks_missing_body(store, settings):
+    from agrisea.analysis import MEETING_SUMMARY_VERSION
+
+    mid = "SAMPLE-2025-1014"
+    store.save_summary(mid, "rule", {"key_point_items": [], "overview": "old summary"})
+    c = TestClient(create_app(settings, store))
+    s = c.get("/api/meetings/" + mid + "/summary").json()
+    assert s["summary_version"] == MEETING_SUMMARY_VERSION
+    assert s["key_point_items"][0]["source_idx"] is not None
+    assert store.summary(mid, "rule")["summary_version"] == MEETING_SUMMARY_VERSION
+
+    pending = {**store.meeting(mid), "meeting_id": "PENDING-TEST", "text_status": "pending"}
+    store.upsert_meeting(pending)
+    s = c.get("/api/meetings/PENDING-TEST/summary").json()
+    assert s["coverage"]["has_text"] is False
+    assert s["qa_highlights"] == s["commitments"] == []
+    assert store.summary("PENDING-TEST", "rule") is None

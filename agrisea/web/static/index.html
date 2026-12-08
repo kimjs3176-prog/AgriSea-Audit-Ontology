@@ -384,14 +384,14 @@ h3{font-size:14px;color:var(--ink)}
 /* 세로로 늘어지지 않게: 긴 목록은 상자 안에서 스크롤, 대시보드는 가로로 나란히 */
 .scrollbox.tall{--box-h:min(72vh,820px)}
 .tscroll{--box-h:min(74vh,860px);margin-top:4px;position:relative}
-.sumgrid.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start}
+.sumgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start}
 .sumgrid .points{grid-template-columns:1fr}
 .eqgrid{grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));align-items:start}
 .mbqa{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}
 @media (max-width:1100px){.mbqa{grid-template-columns:minmax(0,1fr)}}
 .isplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px;align-items:start}
 @media (max-width:1200px){.isplit{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:1100px){.sumgrid.on{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.sumgrid{grid-template-columns:minmax(0,1fr)}}
 .scrollbox{max-height:var(--box-h,440px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:8px}
 .dash-a{display:grid;gap:16px;margin-bottom:16px;align-items:stretch}
 /* 3:2 두 칸 배치(지식그래프 클래스·관계 등) */
@@ -1012,6 +1012,15 @@ button.primary:active,button.ghost:active,.actbar a:active,.actbar button:active
   .rowlink{white-space:normal;text-align:left}
   .graph-access summary{display:list-item;align-content:center}
 }
+.summary-guide{margin:0 0 18px}
+.summary-qa{margin:0 0 10px}
+.summary-qa>.meta{display:block;margin-bottom:3px}
+.summary-follow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:4px 0 14px}
+.summary-follow h4{margin:0 0 6px}
+.summary-source{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;margin:2px 10px 0 0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.summary-qa .summary-source{display:flex;width:max-content}
+.summary-source:focus-visible,#tBody .turn:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media(max-width:720px){.summary-follow{grid-template-columns:minmax(0,1fr);gap:12px}}
 </style>
 </head>
 <body>
@@ -1366,7 +1375,10 @@ function routeFromHash(){
   const id = rest.join("/");  // 지식그래프 개체 주소는 '/'를 포함한다
   if(tab === "meetings" && id){
     const [mid, qs] = [id.split("?")[0], id.split("?").slice(1).join("?")];
-    const q = new URLSearchParams(qs).get("q");
+    const params = new URLSearchParams(qs), q = params.get("q"), u = params.get("u");
+    if(u !== null && /^\d+$/.test(u) && Number.isSafeInteger(Number(u))){
+      openSummaryEvidence(mid, Number(u)); return true;
+    }
     gotoMeeting(mid).then(() => q ? openQTarget(q) : toDetail("#mDetail")); return true
   }
   if(tab === "issues" && id){ gotoIssue(id).then(() => toDetail("#iDetail")); return true }
@@ -1730,17 +1742,87 @@ function qaHtml(q){
   return `<div class="qa"><div class="bubble q"><div class="who">${esc(q.member)} 위원</div>${esc(q.question)}</div>
     ${q.answer ? `<div class="bubble a${isShort(q.answer) ? " short" : ""}"><div class="who">${esc(q.answerer)} ${q.commitment ? '<span class="chip warn">약속</span>' : ""}</div>${esc(q.answer)}</div>` : ""}</div>`;
 }
+// 요약·안건 보기 근거. 수집한 발언 순번(쪽수 아님)을 같은 회의 전문에 연결한다.
+const summaryHref = (mid, idx) => `#/meetings/${encodeURIComponent(mid)}?u=${idx}`;
+function summarySource(mid, idx, label = "원문 발언"){
+  return Number.isSafeInteger(idx) && idx >= 0
+    ? `<a class="summary-source" href="${esc(summaryHref(mid, idx))}">${esc(label)} <span class="meta">#${idx}</span></a>` : "";
+}
+async function openSummaryEvidence(mid, idx){
+  try{
+    if(selMeeting !== mid || transcript?.id !== mid || !$("#tBody")) await gotoMeeting(mid);
+    const t = transcript;
+    if(t?.id !== mid || !$("#tBody")) return;
+    segShow("mTabs", "full");
+    await loadTranscript();
+    if(transcript !== t || selMeeting !== mid || !$("#tBody")) return;
+    setHash(summaryHref(mid, idx).slice(2));
+    jumpToUtt(idx);
+    const source = document.getElementById("u" + idx);
+    if(source){
+      source.tabIndex = -1;
+      toDetail("#tBody");
+      source.focus({preventScroll:true});
+    }else toast("이 판의 회의록에서 해당 발언 번호를 찾지 못했습니다.");
+  }catch(e){ toast("원문 발언을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."); }
+}
+function summaryPoints(mid, items){
+  return `<div class="points">${items.map(p => `<div class="pt ${TYPE_CLS(p.speaker_type)}">
+    <div class="who">${esc(p.speaker || "")}${chips(p.issues)}</div>
+    <div class="txt">${esc(p.text)}</div>${summarySource(mid, p.source_idx)}</div>`).join("")}</div>`;
+}
+function meetingSummaryText(mid, s){
+  const source = idx => Number.isSafeInteger(idx) && idx >= 0 ? location.origin + location.pathname + summaryHref(mid, idx) : "";
+  const c = s.coverage;
+  const lines = [`${s.meeting.title} · ${s.meeting.date}`,
+    `[자동 요약] 질의 ${c.questions}건 중 실질 답변 연결 ${c.substantive}건, 짧은 응답 ${c.brief}건, 미연결 ${c.not_linked}건. 미확인은 답변 부재를 뜻하지 않습니다.`];
+  if(s.qa_highlights.length) lines.push("", "핵심 질의·답변 (최대 8건)");
+  for(const q of s.qa_highlights){
+    lines.push(`- 질의 (${q.member} 위원): ${q.question} ${source(q.question_idx)}`);
+    lines.push(q.answer ? `  답변 (${q.answerer}): ${q.answer} ${source(q.answer_idx)}`
+      : `  ${q.answer_status === "brief" ? "짧은 응답만 연결" : "실질 답변 미확인"} ${source(q.answer_idx)}`);
+  }
+  for(const [label, items] of [["정부·기관 조치 약속", s.commitments], ["위원 자료요구", s.data_requests]]){
+    if(!items.length) continue;
+    lines.push("", `${label} ${items.length}건 (최대 5건 발췌)`);
+    for(const x of items.slice(0, 5)) lines.push(`- ${x.speaker || x.member + " 위원"}: ${x.text} ${source(x.source_idx)}`);
+  }
+  lines.push("", "조치 이행과 자료 제출 여부는 별도 확인이 필요합니다.");
+  return lines.join("\n");
+}
+function summaryQAs(mid, items, labels){
+  if(!items.length) return '<p class="sub">이 회의록에서 자동 분류된 위원 질의가 없습니다.</p>';
+  return moreList(items.map(q => {
+    const agenda = labels[q.agenda_idx];
+    const note = q.answer_status === "brief" ? "짧은 응답은 있었지만 실질 답변은 확인되지 않았습니다."
+      : "같은 질의 흐름에서 답변 발언을 연결하지 못했습니다.";
+    return `<article class="summary-qa">${agenda ? `<div class="meta">${esc(agenda)}</div>` : ""}
+      <div class="qa"><div class="bubble q"><div class="who">질의 · ${esc(q.member)} 위원</div>${esc(q.question)}
+        ${summarySource(mid, q.question_idx, "질의 원문")}</div>
+      ${q.answer ? `<div class="bubble a"><div class="who">답변 · ${esc(q.answerer)}</div>${esc(q.answer)}
+        ${summarySource(mid, q.answer_idx, "답변 원문")}</div>`
+      : `<div class="bubble a"><div class="who">실질 답변 미확인</div>${note}
+        ${summarySource(mid, q.answer_idx, "짧은 응답 원문")}</div>`}</div></article>`;
+  }), 3);
+}
+function summaryFollowups(mid, commitments, requests, limit = 3){
+  const card = (x, k) => `<div class="pt ${k === "promise" ? "warn" : "member"}"><div class="who">${esc(k === "promise" ? x.speaker : x.member + " 위원")}${chips(x.issues)}</div>
+    <div class="txt">${esc(x.text)}</div>${summarySource(mid, x.source_idx)}</div>`;
+  const list = (items, kind) => items.length
+    ? `<div class="points">${moreList(items.map(x => card(x, kind)), limit, "건", "points")}</div>`
+    : '<p class="sub">자동 추출된 발언이 없습니다.</p>';
+  return `<div class="summary-follow"><div><h4>정부·기관 조치 약속 ${fmt(commitments.length)}건</h4>${list(commitments, "promise")}</div>
+    <div><h4>위원 자료요구 ${fmt(requests.length)}건</h4>${list(requests, "request")}</div></div>`;
+}
 let transcript = null;   // {id, utts, agendas, filter, find}
 // 회의 첫 화면 3줄 브리핑: 무엇을 다뤘고, 무엇이 쟁점이었고, 무엇을 받아냈나
 function brief3(m, s, turns, nMain){
   const ags = m.agendas.map(a => a.replace(/^\s*\d+\.\s*/, "")).filter(Boolean);
-  const nQ = turns.reduce((a, t) => a + t.questions, 0), members = new Set(turns.map(t => t.member));
-  const top = [...turns].sort((a, b) => b.questions - a.questions)[0];
+  const nQ = turns.reduce((a, t) => a + t.questions, 0);
   const lines = [
     ["다룬 안건", ags.length ? `${esc(cut(ags[0], 46))}${nMain > 1 ? ` 외 ${fmt(nMain - 1)}건(모두 ${fmt(nMain)}건)` : ""}` : "-"],
     ["주요 쟁점", s.key_issues.length ? s.key_issues.slice(0, 3).map(i => `<button class="link" onclick="gotoIssue('${i.id}')">${esc(i.label)}</button>`).join(", ") : "-"],
-    ["질의·약속", turns.length ? `위원 ${fmt(members.size)}명이 ${fmt(turns.length)}차례에 걸쳐 ${fmt(nQ)}개를 질문했고, 정부 약속은 ${fmt(s.commitments.length)}건입니다.`
-      + (top ? ` 가장 많이 물은 위원은 <b>${esc(top.member)}</b>(${fmt(top.questions)}문항)입니다.` : "") : `정부 약속은 ${fmt(s.commitments.length)}건입니다.`],
+    ["질의·후속", `위원 질의 ${fmt(s.coverage?.questions ?? nQ)}건 · 정부·기관 조치 약속 ${fmt(s.commitments.length)}건 · 위원 자료요구 ${fmt(s.data_requests.length)}건 (자동 분류)`],
   ];
   return `<ul class="brief3">${lines.map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join("")}</ul>`;
 }
@@ -1766,6 +1848,7 @@ async function showMeeting(id, useLlm = false){
   catch(e){ if(tok === seq.meeting) $("#mDetail").innerHTML = `<div class="card">오류: ${esc(e.message)}</div>`; return }
   const turns = tr.turns;
   const m = s.meeting, llm = s.llm, stats = await api("/api/stats");
+  const coverage = s.coverage || {has_text: m.text_status === "parsed"};
   if(tok !== seq.meeting) return;
   const agendas = s.agenda_summaries.filter(a => a.summary.length);
   // 일괄 상정 묶음은 '첫 안건 외 N건'으로(agenda_labels), 묶음의 안건 목록은 머리줄 풍선 도움말로
@@ -1787,17 +1870,29 @@ async function showMeeting(id, useLlm = false){
         </div></details>
         ${safeUrl(m.pdf_url) ? `<a href="${esc(m.pdf_url)}" target="_blank" rel="noopener">원문 PDF</a>` : ""}
         <button onclick="copyLink()">링크 복사</button>
+        ${coverage.has_text && s.coverage ? '<button id="mSummaryCopy">요약·근거 복사</button>' : ""}
         ${stats.llm_enabled && !llm ? `<button id="llmBtn">Claude 서술형 요약</button>` : ""}
       </div>
       <div class="mini">
         <div><b>${fmt(nMain)}</b><span>안건</span></div>
         <div><b>${fmt(s.participants.members.length)}</b><span>질의 위원</span></div>
         <div><b>${fmt(s.participants.officials.length)}</b><span>정부·기관 답변자</span></div>
-        <div><b>${fmt(s.commitments.length)}</b><span>정부 약속</span></div>
+        <div><b>${coverage.has_text ? fmt(s.commitments.length) : "—"}</b><span>정부·기관 약속</span></div>
       </div>
-      ${brief3(m, s, turns, nMain)}
+      ${coverage.has_text ? brief3(m, s, turns, nMain) : ""}
       ${segTabs("mTabs", [["sum", "요약"], ["full", "전체 회의록"], ["qa", `질의 차례 ${turns.length}`], ["cm", `약속·자료요구 ${s.commitments.length + s.data_requests.length}`], ["ag", `안건 ${nMain}`], ["mb", `의원별 관점 ${s.participants.members.length}`]])}
-      <div class="segpanel on sumgrid" data-seg="mTabs" data-k="sum"><div>
+      <div class="segpanel on" data-seg="mTabs" data-k="sum">
+      ${coverage.has_text ? `
+        <div class="summary-guide">
+          <h3>핵심 질의·답변</h3>
+          <p class="sub">수집한 위원 질의 ${fmt(coverage.questions || 0)}건 기준: 실질 답변 연결 ${fmt(coverage.substantive || 0)}건 · 짧은 응답 ${fmt(coverage.brief || 0)}건 · 연결하지 못한 질의 ${fmt(coverage.not_linked || 0)}건.
+          같은 안건과 질의 흐름에서 자동으로 연결한 결과이며, 미확인은 답변이 없었다는 뜻이 아닙니다.</p>
+          ${summaryQAs(id, s.qa_highlights, m.agenda_labels || m.agendas)}
+          <h3>후속 확인할 발언</h3>
+          <p class="sub">약속과 자료요구는 회의 중 나온 발언입니다. 조치가 완료됐는지, 자료가 제출됐는지는 별도로 확인해야 합니다.</p>
+          ${summaryFollowups(id, s.commitments, s.data_requests)}
+        </div>` : '<div class="notice">회의록 본문을 수집하지 못해 요약·답변·후속조치를 확인할 수 없습니다. 안건 목록이나 원문 PDF를 확인하세요.</div>'}
+      ${coverage.has_text ? `<div class="sumgrid"><div>
         ${s.composition ? `<h3 style="margin-top:0">발언 구성</h3>${stackBar([
           {label: "위원 질의", value: s.composition.member, color: "var(--spk-member)"},
           {label: "정부·기관 답변", value: s.composition.gov, color: "var(--spk-gov)"},
@@ -1807,11 +1902,11 @@ async function showMeeting(id, useLlm = false){
         ${llm ? `<h3>Claude 서술형 요약</h3><p>${esc(llm.overview)}</p>
           <ul>${llm.key_agendas.map(a => `<li><b>${esc(a.agenda)}</b> — ${esc(a.summary)} ${a.outcome ? `<span class="chip gov">${esc(a.outcome)}</span>` : ""}</li>`).join("")}</ul>
           <h3>국감 후속 점검사항</h3><ul>${llm.audit_followups.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-        ${s.qa_highlights.length ? `<h3>대표 질의응답</h3>${qaHtml(s.qa_highlights[0])}<button class="link" style="font-size:13px" onclick="segShow('mTabs','qa')">위원별 질의 차례 보기</button>` : ""}
       </div><div>
-        <h3 style="margin-top:0">주요 발언 <span class="muted" style="font-weight:400;font-size:13px">카드를 누르면 전체 문장</span></h3>
-        <div class="scrollbox" style="--box-h:560px">${(s.key_point_items || []).length ? pointCards(s.key_point_items) : `<ul style="margin:0;padding-left:20px">${s.key_points.map(p => `<li>${esc(p)}</li>`).join("") || "<li class='muted'>본문 없음</li>"}</ul>`}</div>
-      </div></div>
+        <h3 style="margin-top:0">주요 발언 발췌</h3>
+        <div class="scrollbox" style="--box-h:560px">${(s.key_point_items || []).length
+          ? summaryPoints(id, s.key_point_items) : '<p class="sub">자동 발췌한 문장이 없습니다. 전체 회의록에서 확인하세요.</p>'}</div>
+      </div></div>` : ""}</div>
       <div class="segpanel" data-seg="mTabs" data-k="full">
         <div class="tools">
           <input type="search" id="tFind" placeholder="이 회의록에서 찾기">
@@ -1828,21 +1923,22 @@ async function showMeeting(id, useLlm = false){
         ${turnsHtml(id, turns)}
       </div>
       <div class="segpanel scrollbox tall" data-seg="mTabs" data-k="cm">
-        <h3 style="margin-top:0">정부 약속 ${s.commitments.length}건</h3>
-        <div class="points">${s.commitments.map(c => `<div class="pt warn" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">${esc(c.speaker)}${chips(c.issues)}</div><div class="txt">${esc(c.text)}</div></div>`).join("") || '<div class="muted">-</div>'}</div>
-        <h3>위원 자료요구 ${s.data_requests.length}건</h3>
-        <div class="points">${s.data_requests.map(d => `<div class="pt member" role="button" tabindex="0" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(this.classList.toggle('open')))"><div class="who">${esc(d.member)} 위원</div><div class="txt">${esc(d.text)}</div></div>`).join("") || '<div class="muted">-</div>'}</div>
+        ${coverage.has_text ? `<p class="sub">회의 중 자동 추출한 발언입니다. 실제 이행이나 자료 제출을 뜻하지 않습니다.</p>${summaryFollowups(id, s.commitments, s.data_requests, 8)}`
+          : '<p class="sub">회의록 본문이 아직 수집되지 않았습니다.</p>'}
       </div>
       <div class="segpanel" data-seg="mTabs" data-k="mb">
         <p class="sub">이 회의에서 질의한 의원별 관심 쟁점·질의 관점·핵심어와 예상 질문, 전체 기간 분석은 의원 분석에서</p>
         <div id="mMembers" class="scrollbox tall"></div>
       </div>
       <div class="segpanel scrollbox tall" data-seg="mTabs" data-k="ag">
-        ${agendas.map(a => `<div class="pt" style="margin-bottom:8px"><div class="who">${esc(a.agenda)}${chips(a.issues)}</div><div class="txt">${a.summary.map(esc).join(" ")}</div></div>`).join("")}
+        ${agendas.map(a => `<div class="pt" style="margin-bottom:8px"><div class="who">${esc(a.agenda)}${chips(a.issues)}</div>${a.evidence?.length ? summaryPoints(id, a.evidence) : `<div class="txt">${a.summary.map(esc).join(" ")}</div>`}</div>`).join("")}
         <ol style="font-size:13px;color:var(--ink-2)">${m.agendas.map(a => `<li>${esc(a.replace(/^\d+\.\s*/, ""))}</li>`).join("")}</ol>
       </div>
     </div>`;
   const b = $("#llmBtn"); if(b) b.onclick = () => showMeeting(id, true);
+  const summaryCopy = $("#mSummaryCopy");
+  if(summaryCopy) summaryCopy.onclick = async () => toast(await copyText(meetingSummaryText(id, s))
+    ? "요약과 원문 발언 링크를 복사했습니다." : "복사에 실패했습니다. 원문 발언 링크를 이용하세요.");
   prefetchMinutes(id);
 }
 // ── 외부 AI(ChatGPT·Claude)로 회의록 넘기기 ──
@@ -1891,7 +1987,7 @@ function cutAgenda(a, n){
 }
 function loadTranscript(){
   const t = transcript; if(!t) return Promise.resolve();
-  return t.loading ||= fetchTranscript(t);
+  return t.loading ||= fetchTranscript(t).catch(e => { t.loading = null; throw e; });
 }
 async function fetchTranscript(t){
   const [d] = await Promise.all([api(`/api/meetings/${encodeURIComponent(t.id)}`), loadReadable()]);
@@ -2973,7 +3069,9 @@ function segTabs(id, tabs){
 function segShow(id, k){
   document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle("on", b.dataset.k === k));
   document.querySelectorAll(`[data-seg="${id}"]`).forEach(p => p.classList.toggle("on", p.dataset.k === k));
-  if(id === "mTabs" && k === "full") loadTranscript();
+  if(id === "mTabs" && k === "full") loadTranscript().catch(() => {
+    if($("#tBody") && !transcript?.utts) $("#tBody").textContent = "회의록을 불러오지 못했습니다. 전체 회의록 탭을 다시 눌러 주세요.";
+  });
   if(id === "oTabs" && k === "sparql") loadPresets();
   if(id === "oTabs" && k === "check") loadCheck();
   if(id === "mTabs" && k === "mb" && transcript) loadMeetingMembers(transcript.id);
