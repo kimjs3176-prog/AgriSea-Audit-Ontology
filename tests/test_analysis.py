@@ -171,3 +171,48 @@ def test_dashboard_and_briefing_show_the_same_promises_as_followups(store):
     assert analysis.tracked_promises(store) is None
     assert analysis.shown_promise(None, {"meeting_id": "x", "idx": 0}, "쌀값 안정 대책을 마련하겠습니다")
     del keys
+
+
+def test_meeting_summary_does_not_attach_a_reply_across_turn_or_agenda():
+    from agrisea.analysis import meeting_pair_view, meeting_qa
+
+    def u(i, kind, name, agenda, text, question=False, promise=False):
+        return {"idx": i, "meeting_id": "example", "agenda_idx": agenda, "speaker_type": kind,
+                "speaker_name": name, "speaker_role": kind, "text": text, "is_question": question,
+                "is_commitment": promise, "issues": {}}
+
+    q = "수확기 쌀값 안정 대책과 시장격리 물량을 공개할 수 있습니까?"
+    a = "수확기 쌀값 안정을 위해 시장격리 물량을 추가 검토하겠습니다."
+    rows = [u(0, "member", "김", 1, q, True), u(1, "official", "홍", 1, "예."),
+            u(2, "member", "이", 1, "제가 다음 안건을 설명하겠습니다."),
+            u(3, "official", "홍", 1, a), u(4, "member", "김", 1, q, True),
+            u(5, "official", "홍", 2, a), u(6, "member", "이", 2, q, True),
+            u(7, "official", "홍", 2, a, promise=True)]
+    first, second, third = map(meeting_pair_view, meeting_qa(rows))
+    assert (first["question_idx"], first["answer_idx"], first["answer_status"]) == (0, 1, "brief")
+    assert first["answer"] is None
+    assert (second["answer_idx"], second["answer_status"]) == (None, "not_linked")
+    assert (third["answer_idx"], third["answer_status"], third["commitment"]) == (7, "substantive", True)
+
+
+def test_summary_excerpts_and_followups_have_exact_sources(store):
+    mid = "SAMPLE-2025-1024"
+    meeting = summarize_meeting(store, mid)
+    source = {u["idx"]: u for u in store.utterances(meeting_id=mid)}
+    for item in meeting["key_point_items"] + [p for a in meeting["agenda_summaries"] for p in a["evidence"]]:
+        assert item["text"] in source[item["source_idx"]]["text"]
+        assert item["meeting_id"] == mid
+    assert all(source[c["source_idx"]]["speaker_type"] == "official" for c in meeting["commitments"])
+    assert all(source[c["source_idx"]]["is_data_request"] for c in meeting["data_requests"])
+    c = meeting["coverage"]
+    assert c["questions"] == c["substantive"] + c["brief"] + c["not_linked"]
+
+
+def test_meeting_excerpt_without_punctuation_stays_with_its_own_speaker():
+    from agrisea.analysis import meeting_excerpts
+    a = "수확기에 쌀값이 크게 떨어져 시장격리 물량을 추가로 질의"
+    b = "신청 기간을 이달 말까지 연장하는 방안을 검토하겠습니다"
+    def u(i, text):
+        return {"idx": i, "speaker_type": "member", "speaker_name": str(i), "speaker_role": "위원",
+                "meeting_id": "m", "text": text, "issues": {}}
+    assert [(x["source_idx"], x["text"]) for x in meeting_excerpts([u(0, a), u(1, b)], 2)] == [(0, a), (1, b)]

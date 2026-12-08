@@ -110,7 +110,13 @@ def extractive_summary(text: str, n: int = 3, focus: Iterable[str] = ()) -> list
     sents = [s for s in split_sentences(text) if not is_summary_noise(s)]
     if len(sents) <= n:
         return sents
-    freq = Counter(tokenize(text))
+    return [sents[i] for i in rank_summary_indices(sents, n, Counter(tokenize(text)), focus)]
+
+
+def rank_summary_indices(sents: list[str], n: int, freq: Counter, focus: Iterable[str] = ()) -> list[int]:
+    """점수로 고르되 결과는 원문 순서. 호출자가 문장과 발언의 연결을 유지할 수 있다."""
+    if len(sents) <= n:
+        return list(range(len(sents)))
     focus = set(focus)
     scores = []
     for i, s in enumerate(sents):
@@ -127,7 +133,7 @@ def extractive_summary(text: str, n: int = 3, focus: Iterable[str] = ()) -> list
             score *= 0.2
         scores.append((score, i))
     top = sorted(scores, reverse=True)[:n]
-    return [sents[i] for _, i in sorted(top, key=lambda x: x[1])]
+    return [i for _, i in sorted(top, key=lambda x: x[1])]
 
 
 def truncate(text: str, limit: int = 160) -> str:
