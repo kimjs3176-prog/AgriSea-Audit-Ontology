@@ -464,13 +464,15 @@ a.law{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in
 @media (max-width:760px){.tools{grid-template-columns:1fr 1fr}.tools input{grid-column:1/-1}.tools select{max-width:none}}
 /* 발언이 수천 개여도 회의 전체가 한 줄에 들어가도록 간격·최소 폭 없이(있으면 넘친 뒷부분이 잘림) */
 .flowbar{display:flex;height:26px;border-radius:6px;overflow:hidden;background:var(--line);cursor:pointer;margin:12px 0 8px}
-.flowbar i{display:block;min-width:0;background:color-mix(in oklab,var(--muted) 35%,var(--panel))}
-.flowbar i.member{background:var(--member)} .flowbar i.gov{background:var(--gov)}
-.flowbar i.chair{background:color-mix(in oklab,var(--brand) 45%,var(--panel))}
-.flowbar i.promise{background:var(--warn)}
-.flowbar i.ag{flex:0 0 3px!important;background:var(--ink)}
-.flowbar i:hover{filter:brightness(1.25)}
-.flowbar i.dim{opacity:.25}
+.flowbar :is(i,button){display:block;min-width:0;background:color-mix(in oklab,var(--muted) 35%,var(--panel))}
+.flowbar button{border:0;border-radius:0;padding:0;width:auto;min-height:0;box-shadow:none}
+.flowbar button:focus-visible{position:relative;z-index:1;outline:3px solid currentColor;outline-offset:0}
+.flowbar :is(i,button).member{background:var(--member)} .flowbar :is(i,button).gov{background:var(--gov)}
+.flowbar :is(i,button).chair{background:color-mix(in oklab,var(--brand) 45%,var(--panel))}
+.flowbar :is(i,button).promise{background:var(--warn)}
+.flowbar :is(i,button).ag{flex:0 0 3px!important;background:var(--ink)}
+.flowbar button:hover{filter:brightness(1.25)}
+.flowbar :is(i,button).dim{opacity:.25}
 .flowlegend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink-2);margin-bottom:8px}
 .flowlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 /* 전체 회의록: 발언 */
@@ -910,8 +912,8 @@ button.ghost:hover{background:var(--color-paper-3)}
 .stack i:first-child{border-radius:8px 4px 4px 8px} .stack i:last-child{border-radius:4px 8px 8px 4px}
 .legend{gap:6px 14px;font-size:13px}
 .legend i{width:10px;height:10px;border-radius:50%;margin-right:6px}
-.flowbar i.member{background:var(--spk-member)} .flowbar i.gov{background:var(--spk-gov)}
-.flowbar i.chair{background:var(--spk-chair)} .flowbar i.other{background:var(--spk-other)}
+.flowbar :is(i,button).member{background:var(--spk-member)} .flowbar :is(i,button).gov{background:var(--spk-gov)}
+.flowbar :is(i,button).chair{background:var(--spk-chair)} .flowbar :is(i,button).other{background:var(--spk-other)}
 /* 회의록 본문·주요 발언·인용·질의 말풍선의 위원 이름도 주황으로(막대와 같은 계열) */
 .turn.member .tw b,.pt.member .who,.quote.member .who,.bubble.q .who{color:var(--spk-member-ink)}
 .turn.member .av{background:var(--spk-member-weak);color:var(--spk-member-ink)}
@@ -1757,13 +1759,8 @@ async function openSummaryEvidence(mid, idx){
     await loadTranscript();
     if(transcript !== t || selMeeting !== mid || !$("#tBody")) return;
     setHash(summaryHref(mid, idx).slice(2));
-    jumpToUtt(idx);
-    const source = document.getElementById("u" + idx);
-    if(source){
-      source.tabIndex = -1;
-      toDetail("#tBody");
-      source.focus({preventScroll:true});
-    }else toast("이 판의 회의록에서 해당 발언 번호를 찾지 못했습니다.");
+    if(jumpToUtt(idx, {focus: true})) toDetail("#tBody");
+    else toast("이 판의 회의록에서 해당 발언 번호를 찾지 못했습니다.");
   }catch(e){ toast("원문 발언을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."); }
 }
 function summaryPoints(mid, items){
@@ -2019,20 +2016,45 @@ const whoOf = u => u.speaker_role === "위원" || u.speaker_type === "member" ? 
 // 발언 흐름 미니맵: 회의 전체를 한 줄로(폭 = 발언 길이, 색 = 발언자 유형) · 누르면 그 발언으로
 function renderFlowbar(){
   const t = transcript; let last = null, html = "";
-  for(const u of t.utts){
-    if(u.agenda_idx != null && u.agenda_idx !== last){ if(last !== null) html += '<i class="ag"></i>'; last = u.agenda_idx }
-    html += `<i class="${u.is_commitment ? "promise" : typeGroup(u.speaker_type)}" style="flex:${Math.sqrt(u.text.length || 1).toFixed(1)}" data-i="${u.idx}" data-tip="<b>${esc(whoOf(u))}</b><br>${esc(cut(u.text, 70))}"></i>`;
+  for(const [position, u] of t.utts.entries()){
+    if(u.agenda_idx != null && u.agenda_idx !== last){ if(last !== null) html += '<i class="ag" aria-hidden="true"></i>'; last = u.agenda_idx }
+    const name = whoOf(u), excerpt = cut(u.text, 70), label = `발언 ${position + 1}/${t.utts.length} · ${name} · ${excerpt}`;
+    html += `<button type="button" class="${u.is_commitment ? "promise" : typeGroup(u.speaker_type)}" style="flex:${Math.sqrt(u.text.length || 1).toFixed(1)}" data-i="${u.idx}" tabindex="${position ? -1 : 0}" aria-label="${esc(label)}" data-tip="<b>${esc(name)}</b><br>${esc(excerpt)}"></button>`;
   }
-  $("#tFlow").innerHTML = t.utts.length < 3 ? "" : `<div class="flowbar" id="tFlowbar" role="navigation" aria-label="발언 흐름">${html}</div>
+  $("#tFlow").innerHTML = t.utts.length < 3 ? "" : `<div class="flowbar" id="tFlowbar" role="toolbar" aria-label="발언 흐름" aria-describedby="tFlowHint">${html}</div>
     <div class="flowlegend"><span><i style="background:var(--spk-member)"></i>위원</span><span><i style="background:var(--spk-gov)"></i>정부·기관</span>
       <span><i style="background:var(--spk-chair)"></i>위원장</span><span><i style="background:var(--warn)"></i>정부 약속</span>
-      <span><i style="background:var(--ink);width:3px"></i>안건 경계</span><span class="muted">막대 폭 = 발언 길이, 누르면 그 발언으로 이동</span></div>`;
-  const bar = $("#tFlowbar"); if(bar) bar.onclick = e => { const i = e.target.dataset?.i; if(i != null) jumpToUtt(+i) };
+      <span><i style="background:var(--ink);width:3px"></i>안건 경계</span><span class="muted" id="tFlowHint">막대 폭 = 발언 길이 · ←/→ 앞뒤 선택 · Home/End 처음·끝 · Enter/Space 원문 이동</span></div>`;
+  const bar = $("#tFlowbar"); if(!bar) return;
+  const buttons = Array.from(bar.querySelectorAll("button[data-i]"));
+  let current = 0;
+  function select(position){
+    buttons[current].tabIndex = -1;
+    buttons[position].tabIndex = 0;
+    current = position;
+  }
+  bar.addEventListener("focusin", e => { const position = buttons.indexOf(e.target); if(position >= 0) select(position) });
+  bar.onclick = e => {
+    const position = buttons.indexOf(e.target); if(position < 0) return;
+    select(position); jumpToUtt(+buttons[position].dataset.i, {focus: true});
+  };
+  bar.onkeydown = e => {
+    const position = buttons.indexOf(e.target); if(position < 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    let next;
+    switch(e.key){
+      case "ArrowLeft": next = Math.max(0, position - 1); break;
+      case "ArrowRight": next = Math.min(buttons.length - 1, position + 1); break;
+      case "Home": next = 0; break;
+      case "End": next = buttons.length - 1; break;
+      default: return;  // Enter/Space는 네이티브 버튼 동작으로 한 번만 실행
+    }
+    e.preventDefault(); buttons[next].focus({preventScroll:true});
+  };
 }
 const tRows = () => { const t = transcript; return (t.utts || []).filter(u => (!t.filter || typeGroup(u.speaker_type) === t.filter)
   && (!t.speaker || u.speaker_name === t.speaker) && (!t.find || u.text.includes(t.find))
   && (!t.target || (u.is_question && matchQTarget(t.targets?.[u.idx], t.target)))) };
-function jumpToUtt(idx){
+function jumpToUtt(idx, {focus = false} = {}){
   const t = transcript; let rows = tRows();
   if(!rows.some(u => u.idx === idx)){   // 거르기에 가려진 발언이면 거르기를 풀고 이동
     Object.assign(t, {filter: "", find: "", speaker: "", target: ""}); $("#tFind").value = ""; $("#tSpeaker").value = ""; rows = tRows();
@@ -2041,10 +2063,19 @@ function jumpToUtt(idx){
   if(pos >= t.limit) t.limit = pos + 100;
   renderTranscript();
   const el = document.getElementById("u" + idx);
-  if(!el) return;
+  if(!el) return null;
   // 페이지는 그대로 두고 회의록 상자만 움직인다(미니맵이 화면에 남도록). 위쪽 52px은 고정된 안건 머리글 자리
-  $("#tBody").scrollTo({top: Math.max(0, el.offsetTop - 52), behavior: "smooth"});
+  const body = $("#tBody");
+  const top = body.scrollTop + el.getBoundingClientRect().top - body.getBoundingClientRect().top - 52;
+  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  body.scrollTo({top: Math.max(0, top), behavior});
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  if(focus) focusTranscriptTurn(el);
+  return el;
+}
+function focusTranscriptTurn(el){
+  el.tabIndex = -1;
+  el.focus({preventScroll:true});
 }
 // 긴 발언은 문장 경계에서 200자 안팎의 문단으로 나눠 읽기 쉽게
 function paragraphs(text){
@@ -2165,7 +2196,7 @@ function renderTranscript(){
   $("#tFilter").innerHTML = [["", "전체", all.length], ...Object.keys(TYPE_LABEL).filter(k => cnt[k]).map(k => [k, TYPE_LABEL[k], cnt[k]])]
     .map(([k, l, n]) => `<button class="${t.filter === k ? "on" : ""}" onclick="transcript.filter='${k}';transcript.limit=300;renderTranscript()">${l} ${fmt(n)}</button>`).join("");
   const rows = tRows(), filtered = !!(t.filter || t.find || t.speaker || t.target), shown = new Set(rows.map(u => u.idx));
-  document.querySelectorAll("#tFlowbar i[data-i]").forEach(el => el.classList.toggle("dim", filtered && !shown.has(+el.dataset.i)));
+  document.querySelectorAll("#tFlowbar button[data-i]").forEach(el => el.classList.toggle("dim", filtered && !shown.has(+el.dataset.i)));
   const perAgenda = {}; all.forEach(u => perAgenda[u.agenda_idx] = (perAgenda[u.agenda_idx] || 0) + 1);
   let last = -1, html = "";
   for(const u of rows.slice(0, t.limit)){
@@ -2178,10 +2209,15 @@ function renderTranscript(){
     }
     html += turnHtml(u, t.find);
   }
-  $("#tBody").classList.remove("muted");
-  $("#tBody").innerHTML = qTargetSummary(t) + (t.target ? `<p class="qtbar"><span>질의 대상 <b>${esc(qTargetLabel(t.target))}</b>: 질의 ${fmt(rows.length)}건</span><button type="button" class="link" onclick="setQTarget(transcript.target)">거르기 해제</button></p>` : "")
+  const body = $("#tBody"), active = document.activeElement;
+  const focusedTurn = body.contains(active) && active.matches("article.turn") ? active.id : null;
+  body.classList.remove("muted");
+  body.innerHTML = qTargetSummary(t) + (t.target ? `<p class="qtbar"><span>질의 대상 <b>${esc(qTargetLabel(t.target))}</b>: 질의 ${fmt(rows.length)}건</span><button type="button" class="link" onclick="setQTarget(transcript.target)">거르기 해제</button></p>` : "")
     + (filtered ? `<p class="muted" style="font-size:13px;margin:4px 0">${fmt(rows.length)}개 발언, 미니맵에서 흐리게 보이는 칸은 거른 발언</p>` : "") + (html || '<div class="empty">해당 발언 없음</div>')
     + (rows.length > t.limit ? `<button class="ghost" style="width:100%;margin-top:8px" onclick="transcript.limit+=300;renderTranscript()">발언 ${fmt(Math.min(300, rows.length - t.limit))}개 더 보기 (남은 ${fmt(rows.length - t.limit)}개)</button>` : "");
+  // 늦게 도착한 질의 대상 정보가 본문을 다시 그려도 선택한 원문 발언의 포커스를 유지한다.
+  const replacement = focusedTurn && document.getElementById(focusedTurn);
+  if(replacement) focusTranscriptTurn(replacement);
 }
 function copyLink(){
   try{ navigator.clipboard.writeText(location.href); }catch(e){}
@@ -2534,9 +2570,12 @@ function flowRender(box, spec){
       <rect class="fn k-${n.kind}" x="${n.x}" y="${r1(n.y)}" width="${NW}" height="${r1(n.h)}" rx="2"/>
       <rect x="${ci === 0 ? 4 : n.x}" y="${r1(n.cy - SLOT / 2)}" width="${ci === 0 ? n.x + NW - 4 : padR}" height="${SLOT}" fill="transparent"/>${label(n, ci)}</g>`).join("")).join("");
   const titles = cols.map((c, ci) => `<text class="ctitle" x="${ci === 0 ? xs[0] + NW : ci === 1 ? xs[1] + NW / 2 : xs[2]}" y="14" text-anchor="${ci === 0 ? "end" : ci === 1 ? "middle" : "start"}">${esc(c.title)}</text>`).join("");
+  const active = document.activeElement;
+  const focusedNodeId = box.contains(active) && active.matches(".fnode") ? active.dataset.id : null;
+  box.classList.remove("hl");
   box.innerHTML = `<svg viewBox="0 0 ${W} ${Math.ceil(H + top + 8)}" role="group" aria-label="${esc(spec.aria || "관계 흐름도")}">${titles}<g>${paths}</g><g>${nodes}</g></svg>`;
   const oldAlt = box.nextElementSibling?.classList.contains("graph-access") ? box.nextElementSibling : null;
-  const oldFocus = oldAlt?.contains(document.activeElement) ? document.activeElement : null;
+  const oldFocus = oldAlt?.contains(active) ? active : null;
   const oldId = oldFocus?.dataset.flowId;
   const alt = document.createElement("details");
   alt.className = "graph-access";
@@ -2570,12 +2609,17 @@ function flowRender(box, spec){
     svg.querySelectorAll(".fl").forEach(p => { const on = !!id && (p.dataset.s === id || p.dataset.t === id); p.classList.toggle("on", on); if(on){ near.add(p.dataset.s); near.add(p.dataset.t) } });
     svg.querySelectorAll(".fnode").forEach(g => g.classList.toggle("on", !!id && near.has(g.dataset.id)));
   };
-  svg.querySelectorAll(".fnode").forEach(g => {
+  const svgNodes = Array.from(svg.querySelectorAll(".fnode"));
+  svgNodes.forEach(g => {
     g.onmouseenter = g.onfocus = () => focus(g.dataset.id);
     g.onmouseleave = g.onblur = () => focus(null);
     g.onclick = () => spec.onPick && spec.onPick(N.get(g.dataset.id));
     /* Shared keyboard handler handles SVG and HTML buttons. */
   });
+  if(focusedNodeId != null){
+    const target = svgNodes.find(g => g.dataset.id === focusedNodeId);
+    (target || summary).focus({preventScroll:true});
+  }
   svg.querySelectorAll(".fl").forEach(p => { p.onmouseenter = () => { focus(null); box.classList.add("hl"); p.classList.add("on") }; p.onmouseleave = () => focus(null) });
 }
 // 크기가 바뀌면 다시 그린다(가로폭에 맞춘 좌표라서)

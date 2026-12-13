@@ -197,6 +197,19 @@ python -m pytest -q
 
 PR과 `main`의 코드 변경마다 GitHub Actions 「테스트」가 같은 명령을 실행합니다.
 
+브라우저 키보드 회귀 검사는 공개 회의록 57830이 포함된 시드로 로컬 서버를 띄운 후 실행합니다. Playwright와 Chromium은 이 검사에만 필요합니다.
+
+```bash
+# 터미널 1: 테스트 전용 데이터 경로에서 실행
+AGRISEA_DATA_DIR="$(mktemp -d)" python -m uvicorn api.index:app --host 127.0.0.1 --port 8000
+
+# 터미널 2: 브라우저 의존성을 임시 경로에 설치
+browser_deps="$(mktemp -d)"
+npm install --prefix "$browser_deps" playwright
+"$browser_deps/node_modules/.bin/playwright" install chromium
+NODE_PATH="$browser_deps/node_modules" node scripts/check-keyboard.cjs
+```
+
 - 코드 구조: 수집 `agrisea/pipeline.py` · 회의록 파싱 `agrisea/parser.py` · 저장 `agrisea/store.py` · 분석 `agrisea/analysis.py`, `followup.py`, `members.py` · 지식그래프 `agrisea/ontology.py`, `reasoner.py`, `validate.py` · 웹 `agrisea/web/`
 - 분석 규칙이나 저장 형식을 바꾸면 `agrisea/precompute.py`의 `PRECOMPUTE_VERSION`을 올립니다. 다음 자동 갱신이 초기 데이터를 다시 계산합니다.
 - 파서 개선을 기존 데이터에 반영할 때는 회의록 텍스트를 다시 읽는 `scripts/fix_agenda_groups.py`를 씁니다(여러 번 돌려도 결과가 같음).
