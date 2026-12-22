@@ -230,7 +230,7 @@ def test_in_app_navigation_adds_history_entries(store, settings):
     뒤로 가기가 앱을 벗어났다). 주소에서 다시 그리는 동안은 기록을 늘리지 않고, 깨진 주소는 대시보드로 연다."""
     import re
     html = TestClient(create_app(settings, store)).get("/").text
-    body = re.search(r"function setHash\(h\)\{.*?\n\}\n", html, re.S).group(0)
+    body = re.search(r"function setHash\(h, replace = false\)\{.*?\n\}\n", html, re.S).group(0)
     assert "history.pushState(null, \"\", nh)" in body and "routing || now - lastPush < 400" in body
     route = re.search(r"function routeFromHash\(\)\{.*?\n\}\n", html, re.S).group(0)
     assert "try{ path = decodeURIComponent(path) }catch(e){ path = \"\" }" in route
@@ -282,3 +282,22 @@ def test_meeting_summary_upgrades_old_cache_and_marks_missing_body(store, settin
     assert s["coverage"]["has_text"] is False
     assert s["qa_highlights"] == s["commitments"] == []
     assert store.summary("PENDING-TEST", "rule") is None
+
+
+def test_index_conditions_are_shareable_by_address(store, settings):
+    """검색·브리핑·이행 추적에서 고른 조건과 회기가 주소에 남고, 그 주소로 같은 화면이 열린다."""
+    html = TestClient(create_app(settings, store)).get("/").text
+    for marker in ('setHash("search" + hashQuery(', 'setHash("brief" + briefShown)', 'const fuHash = id =>',
+                   'if(screen[0] === "search")', 'if(screen[0] === "brief")', 'if(screen[0] === "followups")',
+                   "applyHashSession(query)"):
+        assert marker in html, marker
+    # 조건은 디코딩 전 주소에서 읽는다(검색어에 든 %·& 가 다른 조건으로 풀리지 않게)
+    assert html.index("new URLSearchParams(qAt") < html.index("path = decodeURIComponent(path)")
+
+
+def test_followup_states_have_distinct_colors(store, settings):
+    """이행 추적 막대에서 상태마다 색이 달라야 한다(이행 보고와 진행 중이 같은 파랑이던 문제)."""
+    import re
+    html = TestClient(create_app(settings, store)).get("/").text
+    colors = re.findall(r'"(var\(--[\w-]+\))"', re.search(r"const FU_COLOR = \{(.*?)\}", html).group(1))
+    assert len(colors) == 6 and len(set(colors)) == 6

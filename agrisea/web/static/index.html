@@ -510,6 +510,9 @@ a.law{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in
 .fustat button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
 .fuchip,.fukind{display:inline-block;border-radius:6px;padding:0 8px;font-size:13px;font-weight:600;line-height:1.6;white-space:nowrap}
 .st-done{background:var(--brand-weak);color:var(--color-accent-text)} .st-progress{background:var(--seq-weak);color:var(--color-accent-text)}
+/* 이행 보고(진한 파랑)와 진행 중(옅은 파랑)은 같은 계열의 두 단계로 구분한다 */
+:root{--fu-progress:color-mix(in oklab,var(--brand) 45%,var(--panel))}
+.fuchip.st-done,.fukind.k-done{background:var(--color-accent-text)!important;color:var(--panel)!important}
 .st-reraised{background:var(--bad-weak);color:var(--bad)} .st-early{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .st-none{background:var(--warn-weak);color:var(--warn)}
 .fuitem .fut{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.5;margin-top:2px}
@@ -524,7 +527,7 @@ a.law{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in
 .tl:last-child{border-left-color:transparent}
 .tl-dot{position:absolute;left:-7px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--panel);border:3px solid var(--muted)}
 .tl.k-start .tl-dot{border-color:var(--warn)} .tl.k-done .tl-dot{border-color:var(--brand);background:var(--brand)}
-.tl.k-progress .tl-dot{border-color:var(--seq)} .tl.k-reraised .tl-dot{border-color:var(--bad);background:var(--bad)}
+.tl.k-progress .tl-dot{border-color:var(--fu-progress)} .tl.k-reraised .tl-dot{border-color:var(--bad);background:var(--bad)}
 .tl-d{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .tl-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;margin:2px 0}
 .tl-t{font-size:14px;line-height:1.65;color:var(--ink-2)}
@@ -1023,6 +1026,17 @@ button.primary:active,button.ghost:active,.actbar a:active,.actbar button:active
 .summary-qa .summary-source{display:flex;width:max-content}
 .summary-source:focus-visible,#tBody .turn:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 @media(max-width:720px){.summary-follow{grid-template-columns:minmax(0,1fr);gap:12px}}
+/* 머리글: 넓은 화면은 메뉴 알약을 세로 가운데로, 휴대폰은 회기를 검색 옆으로 옮겨 고른 회기가 보이게 */
+@media (min-width:1280px){header nav{align-items:center;padding-bottom:0}header nav button{height:40px;padding:0 10px}}
+@media (max-width:1279px){nav.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}}
+@media (max-width:640px){
+  header .top{display:grid;grid-template-columns:minmax(0,1fr) 150px}
+  header .readsize{order:2;justify-self:end}
+  header .gsearch{order:3;min-width:0}
+  header .sessionbar{order:4;font-size:0;gap:0}
+  header .sessionbar select{width:100%;font-size:14px;text-overflow:ellipsis}
+}
+@media (min-width:641px) and (max-width:1279px){header h1 small{display:none}header .gsearch{flex-basis:160px}header .sessionbar select{width:170px}}
 </style>
 </head>
 <body>
@@ -1342,28 +1356,44 @@ async function loadSessions(){
 $("#session").onchange = () => {
   try{ sessionStorage.setItem("agrisea-session", cur()) }catch(e){}
   const t = document.querySelector("#tabs .on").dataset.tab;
-  if(t === "meetings") loadMeetings();
-  if(t === "search" && $("#q").value.trim()) doSearch();
+  if(t === "meetings"){ loadMeetings(); if(!selMeeting && searchState) doSearch() }   // 검색 결과를 보고 있으면 새 회기로 다시 찾는다
   if(t === "issues" && selIssue) showIssue(selIssue);
-  if(t === "brief" && $("#bOut").innerHTML) $("#bBtn").click();
+  if(t === "brief" && briefShown !== null) runBrief();
   if(t === "members") loadMembers();
   if(t === "followups") loadFollowups();
 };
 
 // ── 탭 ──
-// ── 주소(해시)로 화면 공유: #/meetings/회의ID(?q=질의 대상), #/issues/쟁점ID, #/brief, #/data(데이터 현황) ──
+// ── 주소(해시)로 화면 공유: #/meetings/회의ID(?q=질의 대상), #/search?q=검색어, #/issues/쟁점ID, #/brief?org=기관,
+//    #/followups?status=상태, #/data(데이터 현황). 고른 조건과 회기(s)가 주소에 남아 그대로 다시 열린다 ──
 // 앱 안 이동을 브라우저 기록에 남겨 뒤로 가기·앞으로 가기가 앞 화면으로 돌아오게 한다.
 // 한 동작(탭 열기 → 항목 고르기)이 잇달아 부르는 setHash 는 한 기록으로 합치고, 주소에서 화면을 다시 그리는
 // 동안(routing: 처음 열 때·뒤로 가기)에는 기록을 늘리지 않는다.
-let routing = null, lastPush = 0;
-function setHash(h){
+let routing = null, lastPush = -Infinity;
+function setHash(h, replace = false){   // replace: 거르기처럼 같은 화면의 조건만 바뀌면 기록을 늘리지 않는다
   const nh = "#/" + h;
   try{
     if(location.hash === nh){ if(routing && nh === routing.target) routing = null; return }
     const now = performance.now();
-    if(routing || now - lastPush < 400){ history.replaceState(null, "", nh); if(routing && nh === routing.target) routing = null }
+    if(replace || routing || now - lastPush < 400){ history.replaceState(null, "", nh); if(routing && nh === routing.target) routing = null }
     else{ history.pushState(null, "", nh); lastPush = now }
   }catch(e){}
+}
+// 빈 값은 빼고 주소에 붙일 조건 문자열을 만든다(앞에 ? 포함, 조건이 없으면 빈 문자열). 회기는 s
+function hashQuery(o){
+  const p = new URLSearchParams(Object.entries({...o, s: cur()}).filter(([, v]) => v));
+  return p.size ? "?" + p : "";
+}
+// 조건이 붙은 주소는 회기까지 그대로 맞춘다(s가 없으면 전체 회기). 수록되지 않은 회기는 전체로 본다
+function applyHashSession(p){
+  const v = p.get("s") || ""; $("#session").value = SESS[v] ? v : "";
+  try{ sessionStorage.setItem("agrisea-session", cur()) }catch(e){}
+}
+// 목록에 아직 없는 값도 고를 수 있게 넣어 준다(목록을 늦게 채우거나 언급이 없는 기관)
+function pickOption(sel, v){
+  const el = $(sel);
+  if(v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
+  el.value = v;
 }
 // 좁은 화면에서는 목록 아래에 상세가 있으므로, 고르면 상세로 내려가 보여 준다
 function toDetail(sel){ if(matchMedia("(max-width:860px)").matches) $(sel)?.scrollIntoView({block: "start", behavior: "smooth"}) }
@@ -1371,6 +1401,29 @@ function routeFromHash(){
   const target = location.hash;
   routing = {target}; setTimeout(() => { if(routing?.target === target) routing = null }, 3000);
   let path = location.hash.replace(/^#\/?/, "");
+  // 검색어·기관명에 든 % & / 가 섞이지 않게, 조건은 풀기 전 주소에서 읽는다
+  const qAt = path.indexOf("?"), query = new URLSearchParams(qAt < 0 ? "" : path.slice(qAt + 1));
+  const screen = (qAt < 0 ? path : path.slice(0, qAt)).split("/");
+  if(["search", "brief", "followups"].includes(screen[0]) && query.size) applyHashSession(query);
+  if(screen[0] === "search"){
+    if(!query.get("q")){ openTab("meetings"); return true }
+    openTab("meetings"); $("#q").value = query.get("q");
+    $("#qType").value = ["member", "official"].includes(query.get("who")) ? query.get("who") : "";
+    doSearch(); return true;
+  }
+  if(screen[0] === "brief"){
+    const f = {org: query.get("org") || "", issue: query.get("issue") || "", member: query.get("member") || "", keyword: query.get("kw") || ""};
+    if(Object.values(f).some(Boolean)) openBrief(f); else{ resetBrief(); openTab("brief") }
+    return true;
+  }
+  if(screen[0] === "followups"){
+    openTab("followups", false);
+    setFuFilter({status: query.get("status"), org: query.get("org"), action: query.get("action"), q: query.get("q")});
+    const id = /^\d+$/.test(screen[1] || "") ? +screen[1] : null;
+    fuState.want = id;
+    loadFollowups().then(() => { if(id) toDetail("#fuDetail") });
+    return true;
+  }
   try{ path = decodeURIComponent(path) }catch(e){ path = "" }   // 깨진 주소(%E0%A4%A 등)는 대시보드로
   let [tab, ...rest] = path.split("/");
   if(tab === "kg") tab = "ontology";   // 지식그래프 탭 주소는 #/kg(예전 #/ontology 주소도 그대로 열림)
@@ -1385,12 +1438,11 @@ function routeFromHash(){
   }
   if(tab === "issues" && id){ gotoIssue(id).then(() => toDetail("#iDetail")); return true }
   if(tab === "members" && id){ gotoMember(id); return true }
-  if(tab === "followups" && id){ openTab("followups", false); fuState.sel = +id; loadFollowups().then(() => toDetail("#fuDetail")); return true }
   if(tab === "ontology" && id){ gotoKg(id); return true }
   if(tab === "sparql"){ gotoSparql(); return true }
   if(tab === "data"){ gotoDataStatus(); return true }
   if(tab === "org"){ openTab("dash", false); setDashOrg(id); return true }
-  if(["meetings", "issues", "members", "followups", "brief", "ontology"].includes(tab)){ openTab(tab); return true }
+  if(["meetings", "issues", "members", "ontology"].includes(tab)){ openTab(tab); return true }
   routing = null;   // 주소가 화면을 가리키지 않으면(대시보드) 다음 이동부터 기록을 쌓는다
   return false;
 }
@@ -1403,9 +1455,18 @@ function openTab(t, load = true){
   if(t === "ontology") loadOntology();
   if(t === "followups" && load) loadFollowups();
   try{ localStorage.setItem("agrisea-tab", t) }catch(e){}
-  setHash(t === "dash" ? "" : t === "ontology" ? "kg" : t);
+  setHash(t === "dash" ? "" : t === "ontology" ? "kg" : t === "brief" && briefShown ? "brief" + briefShown : t);
   scrollTo(0, 0);
+  showActiveTab();
 }
+// 좁은 화면: 고른 탭이 메뉴 밖으로 밀려 있으면 가운데로 옮기고, 오른쪽에 탭이 더 있으면 끝을 흐리게 해 알린다
+function showActiveTab(){
+  const nav = $("#tabs"), on = nav.querySelector(".on");
+  if(on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+  markMoreTabs();
+}
+function markMoreTabs(){ const n = $("#tabs"); n.classList.toggle("more", n.scrollWidth - n.clientWidth - n.scrollLeft > 4) }
+$("#tabs").addEventListener("scroll", markMoreTabs, {passive: true}); addEventListener("resize", showActiveTab); showActiveTab();
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
 // ── 공통: 가로 막대(한 가지 색, 막대 끝 숫자) ──
@@ -1592,12 +1653,9 @@ function gotoOrgFollowups(status){
   }
   openTab("followups");
 }
-function gotoFollowup(id){ openTab("followups", false); fuState.sel = +id; loadFollowups().then(() => toDetail("#fuDetail")) }
+function gotoFollowup(id){ openTab("followups", false); setFuFilter({}); fuState.want = +id; loadFollowups().then(() => toDetail("#fuDetail")) }
 function gotoOrgBrief(){
-  openTab("brief");
-  if(!dOrg) return;
-  if(![...$("#bOrg").options].some(o => o.value === dOrg)) $("#bOrg").insertAdjacentHTML("beforeend", `<option value="${esc(dOrg)}">${esc(dOrg)}</option>`);
-  quickBrief("bOrg", dOrg);
+  if(dOrg) briefOrg(dOrg); else openTab("brief");
 }
 // ── 데이터 현황: 수록 범위·월별 회의·최신성·빠진 데이터·개념 검증 ──
 let dsData = null, dsOpen = false;   // 「데이터 현황」 주소로 들어오면 자세히를 펼쳐 둔다
@@ -2219,9 +2277,10 @@ function renderTranscript(){
   const replacement = focusedTurn && document.getElementById(focusedTurn);
   if(replacement) focusTranscriptTurn(replacement);
 }
-function copyLink(){
-  try{ navigator.clipboard.writeText(location.href); }catch(e){}
-  const tip = document.createElement("div"); tip.textContent = "링크를 복사했습니다"; tip.className = "toast";
+async function copyLink(){
+  let msg = "링크를 복사했습니다";
+  try{ await navigator.clipboard.writeText(location.href) }catch(e){ msg = "복사하지 못했습니다. 주소창의 주소를 복사해 주세요" }
+  const tip = document.createElement("div"); tip.textContent = msg; tip.className = "toast";
   document.body.appendChild(tip); setTimeout(() => tip.remove(), 1600);
 }
 
@@ -2258,7 +2317,7 @@ function renderSearch(){
       <div class="points">${moreList(g.items.map(u => hitCard(u, q)), 3, "건", "points")}</div></div>`);
   selMeeting = null; document.querySelectorAll("#mList .item").forEach(el => el.classList.remove("sel"));
   $("#mDetail").innerHTML = `<div class="card">
-      <div><b>「${esc(q)}」</b><span class="sep"></span>${scopeLabel()}에서 <b>${fmt(r.total ?? r.count)}</b>건${(r.total ?? r.count) > r.count ? `<span class="sep"></span>관련도 상위 ${fmt(r.count)}건 표시` : ""}<span class="sep"></span>회의 ${Object.keys(byMeeting).length}건</div>
+      <button class="link" style="float:right" onclick="copyLink()">링크 복사</button><div><b>「${esc(q)}」</b><span class="sep"></span>${scopeLabel()}에서 <b>${fmt(r.total ?? r.count)}</b>건${(r.total ?? r.count) > r.count ? `<span class="sep"></span>관련도 상위 ${fmt(r.count)}건 표시` : ""}<span class="sep"></span>회의 ${Object.keys(byMeeting).length}건</div>
       <div class="filterchips">${[["", "전체", r.results.length], ...Object.keys(TYPE_LABEL).filter(k => byType[k]).map(k => [k, TYPE_LABEL[k], byType[k]])]
         .map(([k, l, n]) => `<button class="${(filter || "") === k ? "on" : ""}" onclick="searchState.filter='${k}';renderSearch()">${l} ${fmt(n)}</button>`).join("")}</div>
       <div class="grid g2" style="margin-top:10px">
@@ -2269,11 +2328,15 @@ function renderSearch(){
 }
 async function doSearch(){
   const q = $("#q").value.trim(); if(!q) return;
-  const p = new URLSearchParams({q, speaker_type: $("#qType").value, limit: 100});
+  const p = new URLSearchParams({q, speaker_type: $("#qType").value, limit: 100}), tok = ++seq.meeting;
   if(cur()) p.set("session", cur());
+  selMeeting = null; setHash("search" + hashQuery({q, who: $("#qType").value}));
   $("#mDetail").innerHTML = '<div class="card empty">검색 중…</div>';
-  try{ searchState = {r: await api("/api/search?" + p), q, filter: ""} }
-  catch(e){ $("#mDetail").innerHTML = `<div class="card">검색 오류: ${esc(e.message)}</div>`; return }
+  let r;
+  try{ r = await api("/api/search?" + p) }
+  catch(e){ if(tok === seq.meeting) $("#mDetail").innerHTML = `<div class="card">검색 오류: ${esc(e.message)}</div>`; return }
+  if(tok !== seq.meeting) return;   // 그사이 다른 검색을 하거나 회의를 골랐다
+  searchState = {r, q, filter: ""};
   renderSearch();
 }
 // 목록 항목(div·th에 role="button")을 키보드로도 고른다: Tab으로 옮겨 가고 Enter·Space로 연다
@@ -2491,7 +2554,7 @@ async function showMember(name){
   mbDetailCache = d;
 }
 let mbDetailCache = null;
-function briefMemberFrom(name){ openTab("brief"); briefMember(name) }
+function briefMemberFrom(name){ briefMember(name) }
 // 회의 상세 '위원별 관점' 탭: 이 회의에서 질의한 의원들
 async function loadMeetingMembers(id){
   const box = $("#mMembers"); if(!box || box.dataset.loaded === id) return;
@@ -2981,33 +3044,42 @@ function buildNet3d(THREE, stage, data){
   requestAnimationFrame(frame);
 }
 // ── 정부 약속 이행 추적 ──
-let fuState = {data: null, status: "", sel: null, filled: false};
-const FU_COLOR = {done: "var(--brand)", progress: "var(--seq)", reraised: "var(--bad)", early: "var(--muted)", none: "var(--warn)", excluded: "var(--line)"};
+let fuState = {data: null, status: "", sel: null, want: null, filled: false, tok: 0};   // want: 목록에 없어도 꼭 열 약속(링크·대시보드에서 고른 것)
+const FU_COLOR = {done: "var(--brand)", progress: "var(--fu-progress)", reraised: "var(--bad)", early: "var(--muted)", none: "var(--warn)", excluded: "var(--line)"};
 const FU_SRC = {minutes: "후속 회의록", agenda: "후속 안건"};
 const FU_KIND = {done: "이행", progress: "진행", reraised: "재지적", related: "참고"};
 const fuChip = (st, label) => `<span class="fuchip st-${st}">${esc(label)}</span>`;
 let fuTimer = null;
 ["fuQ", "fuOrg", "fuAction"].forEach(id => $("#" + id).addEventListener(id === "fuQ" ? "input" : "change", () => {
   clearTimeout(fuTimer); fuTimer = setTimeout(loadFollowups, id === "fuQ" ? 250 : 0) }));
+const fuHash = id => "followups" + (id ? "/" + id : "") + hashQuery({status: fuState.status, org: $("#fuOrg").value, action: $("#fuAction").value, q: $("#fuQ").value.trim()});
+function setFuFilter({status, org, action, q}){
+  fuState.status = Object.hasOwn(FU_COLOR, status || "") ? status : "";
+  pickOption("#fuOrg", org || ""); pickOption("#fuAction", action || ""); $("#fuQ").value = q || "";
+}
+function fuEmpty(){ fuState.sel = null; setHash(fuHash(), true); $("#fuDetail").innerHTML = '<div class="card empty">조건에 맞는 약속이 없습니다.</div>' }
 async function loadFollowups(){
+  const tok = ++fuState.tok;
   const p = new URLSearchParams({q: $("#fuQ").value.trim(), org: $("#fuOrg").value, action: $("#fuAction").value});
   if(cur()) p.set("session", cur());
   let d;
   try{ d = await api("/api/followups?" + p) }
-  catch(e){ $("#fuList").innerHTML = `<div class="empty">오류: ${esc(e.message)}</div>`; return }
+  catch(e){ if(tok === fuState.tok) $("#fuList").innerHTML = `<div class="empty">오류: ${esc(e.message)}</div>`; return }
+  if(tok !== fuState.tok) return;
   fuState.data = d;
   if(!fuState.filled){
     fuState.filled = true;
-    const keepOrg = $("#fuOrg").value;   // 대시보드에서 기관을 정해 들어온 경우 유지
+    const keepOrg = $("#fuOrg").value, keepAction = $("#fuAction").value;   // 대시보드·링크에서 조건을 정해 들어온 경우 유지
     $("#fuOrg").innerHTML = '<option value="">모든 기관</option>' + d.orgs.map(o => `<option value="${esc(o.name)}">${esc(o.name)} (${fmt(o.count)})</option>`).join("");
     $("#fuAction").innerHTML = '<option value="">모든 조치 유형</option>' + Object.entries(d.actions).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
-    if(keepOrg && [...$("#fuOrg").options].some(o => o.value === keepOrg)) $("#fuOrg").value = keepOrg;
+    pickOption("#fuOrg", keepOrg); pickOption("#fuAction", keepAction);
   }
   renderFuStatus(); renderFuList();
-  const rows = fuRows();
-  if(fuState.sel && d.items.some(x => x.id === fuState.sel)) showFollowup(fuState.sel);
-  else if(rows.length) showFollowup(rows[0].id);
-  else $("#fuDetail").innerHTML = '<div class="card empty">조건에 맞는 약속이 없습니다.</div>';
+  const rows = fuRows(), want = fuState.want; fuState.want = null;
+  if(want) return showFollowup(want, true);
+  if(rows.some(x => x.id === fuState.sel)) showFollowup(fuState.sel, true);
+  else if(rows.length) showFollowup(rows[0].id, true);
+  else fuEmpty();
 }
 const fuRows = () => (fuState.data?.items || []).filter(x => !fuState.status || x.status === fuState.status);
 function renderFuStatus(){
@@ -3021,10 +3093,9 @@ function renderFuStatus(){
 // 상태를 거른 뒤 보고 있던 약속이 목록에서 빠졌으면, 걸러진 목록의 첫 약속을 보여 준다(목록과 상세가 어긋나지 않게)
 function fuKeepSelection(){
   const rows = fuRows();
-  if(!rows.some(x => x.id === fuState.sel)){
-    if(rows.length) showFollowup(rows[0].id);
-    else $("#fuDetail").innerHTML = '<div class="card empty">조건에 맞는 약속이 없습니다.</div>';
-  }
+  if(rows.some(x => x.id === fuState.sel)) setHash(fuHash(fuState.sel), true);
+  else if(rows.length) showFollowup(rows[0].id, true);
+  else fuEmpty();
 }
 function renderFuList(){
   const rows = fuRows();
@@ -3041,19 +3112,19 @@ function fuEvidence(e){
     <div class="tl-h"><span class="chip line">${esc(FU_SRC[e.source] || e.source)}</span><span class="fukind k-${e.kind}">${esc(FU_KIND[e.kind] || e.kind)}</span><b>${esc(e.title)}</b></div>
     <div class="tl-t">${esc(e.text)}</div>${link}</li>`;
 }
-async function showFollowup(id){
-  fuState.sel = id; setHash("followups/" + id);
+async function showFollowup(id, replace = false){
+  fuState.sel = id; setHash(fuHash(id), replace);
   document.querySelectorAll("#fuList .item").forEach(el => el.classList.toggle("sel", +el.dataset.id === id));
   let x;
   try{ x = await api(`/api/followups/${id}`) }
-  catch(e){ $("#fuDetail").innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return }
+  catch(e){ if(fuState.sel === id) $("#fuDetail").innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return }
   if(fuState.sel !== id) return;
   renderFollowup(x);
 }
 function renderFollowup(x){
   const ev = x.evidence || [];
   $("#fuDetail").innerHTML = `<div class="card">
-    <div class="fubanner st-${x.status}"><b>${esc(x.status_label)}</b><span>${esc(x.status_desc || "")}</span></div>
+    <div class="fubanner st-${x.status}"><b>${esc(x.status_label)}</b><span>${esc(x.status_desc || "")}</span><button class="link" style="margin-left:auto" onclick="copyLink()">링크 복사</button></div>
     <div class="muted" style="font-size:13px;margin-top:10px">${dot(x.date)}<span class="sep"></span>${esc(SESS[x.session]?.label || "")}<span class="sep"></span><button class="link" onclick="gotoUtt(${jsq(x.meeting_id)}, ${x.idx})">회의록에서 보기</button><span class="sep"></span><button class="link" onclick="gotoKg(kgIri.utt(${jsq(x.meeting_id)}, ${x.idx}))">지식그래프에서 보기</button></div>
     <div class="fugrid">
       <div>
@@ -3072,8 +3143,10 @@ function renderFollowup(x){
     </div></div>`;
 }
 // ── 브리핑 ──
+// briefShown: 지금 보이는 브리핑의 주소 조건("?org=…", 조건 없이 만들었으면 ""), 안내 화면이면 null
+let briefShown = null, briefTok = 0, briefLists = null, briefReady = null;
 async function fillBriefSelectors(){
-  const [orgs, tax, sp] = await Promise.all([api("/api/orgs"), api("/api/taxonomy"), api("/api/speakers")]);
+  const [orgs, tax, sp] = briefLists = await Promise.all([api("/api/orgs"), api("/api/taxonomy"), api("/api/speakers")]);
   briefStarter(orgs, tax, sp);
   $("#bOrg").innerHTML = '<option value="">피감기관(전체)</option>' + orgs.filter(o => o.mentions).sort((a, b) => b.mentions - a.mentions).map(o => `<option value="${esc(o.name)}">${esc(o.name)} (${fmt(o.mentions)})</option>`).join("");
   $("#bIssue").innerHTML = '<option value="">쟁점(전체)</option>' + tax.map(t => `<option value="${esc(t.id)}">${t.parent ? "— " : ""}${esc(t.label)}</option>`).join("");
@@ -3093,20 +3166,25 @@ function briefStarter(orgs, tax, sp){
     <h3>질의 많은 위원으로</h3><div class="ex">${members.map(m => btn(m.speaker_name + " 위원", `quickBrief('bMember',${jsq(m.speaker_name)})`)).join("")}</div>
   </div>`;
 }
-function briefOrg(name){
+function briefOrg(name){ openBrief({org: name}) }
+function quickBrief(sel, v){ openBrief({[{bOrg: "org", bIssue: "issue", bMember: "member"}[sel]]: v}) }
+function briefMember(name){ openBrief({member: name}) }
+// 조건을 정해 브리핑을 연다. 고르는 목록이 아직 채워지지 않았으면(링크로 바로 들어온 때) 기다린다
+async function openBrief({org = "", issue = "", member = "", keyword = ""}){
+  const tok = ++briefTok;
   openTab("brief");
-  if(![...$("#bOrg").options].some(o => o.value === name)) $("#bOrg").add(new Option(name, name));
-  quickBrief("bOrg", name);
+  $("#bOut").innerHTML = '<div class="card empty">만드는 중…</div>';
+  await briefReady;
+  if(tok !== briefTok) return;
+  pickOption("#bOrg", org); pickOption("#bIssue", issue); pickOption("#bMember", member); $("#bKw").value = keyword;
+  return runBrief();
 }
-function quickBrief(sel, v){
-  ["bOrg", "bIssue", "bMember"].forEach(k => $("#" + k).value = k === sel ? v : ""); $("#bKw").value = "";
-  $("#bBtn").click();
+function resetBrief(){
+  briefTok++; briefShown = null; $("#bOut").innerHTML = "";
+  ["bOrg", "bIssue", "bMember", "bKw"].forEach(k => $("#" + k).value = "");
+  if(briefLists) briefStarter(...briefLists);
 }
 function briefParams(){ const p = new URLSearchParams({org: $("#bOrg").value, issue: $("#bIssue").value, keyword: $("#bKw").value, member: $("#bMember").value}); if(cur()) p.set("session", cur()); return p }
-function briefMember(name){
-  $("#bMember").value = name; $("#bOrg").value = ""; $("#bIssue").value = ""; $("#bKw").value = "";
-  $("#bBtn").click(); window.scrollTo({top: 0, behavior: "smooth"});
-}
 function segTabs(id, tabs){
   return `<div class="segtabs" id="${id}">${tabs.map((t, i) => `<button class="${i ? "" : "on"}" data-k="${t[0]}" onclick="segShow('${id}','${t[0]}')">${t[1]}</button>`).join("")}</div>`;
 }
@@ -3120,18 +3198,20 @@ function segShow(id, k){
   if(id === "oTabs" && k === "check") loadCheck();
   if(id === "mTabs" && k === "mb" && transcript) loadMeetingMembers(transcript.id);
 }
-$("#bBtn").onclick = async () => {
+async function runBrief(){
+  const tok = ++briefTok, f = {org: $("#bOrg").value, issue: $("#bIssue").value, member: $("#bMember").value, kw: $("#bKw").value.trim()};
+  briefShown = Object.values(f).some(Boolean) ? hashQuery(f) : "";
+  setHash("brief" + briefShown);
   $("#bOut").innerHTML = '<div class="card empty">만드는 중…</div>';
   let b;
-  $("#bBtn").disabled = true;
   try{ b = await api("/api/briefing?" + briefParams()) }
-  catch(e){ $("#bOut").innerHTML = `<div class="card empty">브리핑을 만들지 못했습니다: ${esc(e.message)}</div>`; return }
-  finally{ $("#bBtn").disabled = false }
+  catch(e){ if(tok === briefTok) $("#bOut").innerHTML = `<div class="card empty">브리핑을 만들지 못했습니다: ${esc(e.message)}</div>`; return }
+  if(tok !== briefTok) return;   // 그사이 다른 조건으로 다시 만들었다
   const c = b.counts;
   const orgs = {}; b.commitments.forEach(x => (orgs[x.org || "기타"] ||= []).push(x));
   $("#bOut").innerHTML = `
   <div class="mini" style="margin:0 0 16px">${[["관련 회의", c.meetings], ["관련 발언", c.utterances], ["질의·답변", c.qa_pairs], ["구체적 정부 약속", b.commitments.length]].map(([l, v]) => `<div><b>${fmt(v)}</b><span>${l}</span></div>`).join("")}</div>
-  <div class="card"><div class="muted" style="font-size:13px">${scopeLabel()}</div><h2 style="font-size:20px">${esc(b.target)}</h2>
+  <div class="card">${briefShown ? '<button class="ghost" style="float:right" onclick="copyLink()">링크 복사</button>' : ""}<div class="muted" style="font-size:13px">${scopeLabel()}</div><h2 style="font-size:20px">${esc(b.target)}</h2>
     ${segTabs("bTabs", [["sum", "요약"], ["qa", `질의와 답변 ${b.top_questions.length}`], ["cm", `약속 추적 ${b.commitments.length}`], ["mt", `위원·회의 ${b.meetings.length}`]])}
     <div class="segpanel on" data-seg="bTabs" data-k="sum">
       <div class="grid g2">
@@ -3158,7 +3238,9 @@ $("#bBtn").onclick = async () => {
       </div>
     </div>
   </div>`;
-};
+}
+$("#bBtn").onclick = runBrief;
+$("#bKw").onkeydown = e => { if(e.key === "Enter") runBrief() };
 $("#bMd").onclick = async () => {
   const btn = $("#bMd"), label = btn.textContent;
   btn.disabled = true; btn.textContent = "내려받는 중…";
@@ -3362,7 +3444,7 @@ function globalSearch(){
 // ── 시작 ──
 (async () => {
   try{ await loadSessions() }catch(e){}
-  loadDash(); fillBriefSelectors().catch(() => {});
+  loadDash(); briefReady = fillBriefSelectors().catch(() => {});
   // 링크로 들어오거나 뒤로 가기. 주소가 비면(처음 화면) 대시보드로 돌아간다(기록은 늘리지 않음)
   addEventListener("hashchange", () => { if(!routeFromHash()){ routing = {target: null}; openTab("dash"); routing = null } });
   if(!routeFromHash()){
