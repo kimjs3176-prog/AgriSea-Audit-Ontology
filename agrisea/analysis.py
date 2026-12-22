@@ -7,7 +7,8 @@ from collections import Counter, defaultdict
 from typing import Any
 
 from .lexicon import ISSUES, ORGANIZATIONS, QUESTION_PATTERNS, commitment_sentences, issue_label
-from .nlp import SENT_SPLIT, extractive_summary, keywords, split_sentences, tokenize, truncate
+from .nlp import (SENT_SPLIT, extractive_summary, is_summary_noise, keywords, rank_summary_indices,
+                  split_sentences, tokenize, truncate)
 from .store import Store
 
 # 짧은 맞장구·인사: '예, 그렇습니다', '수고하셨습니다' — 대화의 실질 내용이 아니다
@@ -139,6 +140,75 @@ def commitment_view(u: dict) -> dict:
     }
 
 
+MEETING_SUMMARY_VERSION = 2
+
+
+def current_meeting_summary(payload: dict | None) -> bool:
+    return bool(payload and payload.get("summary_version") == MEETING_SUMMARY_VERSION)
+
+
+def meeting_excerpts(utts: list[dict], n: int) -> list[dict]:
+    """발언의 경계를 넘지 않는 원문 문장과 발언 순번. 전체 회의와 안건 요약에 사용."""
+    candidates, seen, freq = [], set(), Counter()
+    for u in utts:
+        for sentence in split_sentences(u["text"]):
+            if is_summary_noise(sentence):
+                continue
+            freq.update(tokenize(sentence))
+            if sentence not in seen:
+                seen.add(sentence)
+                candidates.append((sentence, u))
+    selected = rank_summary_indices([sentence for sentence, _ in candidates], n, freq)
+    out = []
+    for i in selected:
+        sentence, u = candidates[i]
+        name = u["speaker_name"]
+        out.append({"text": sentence, "source_idx": u["idx"], "meeting_id": u["meeting_id"],
+                    "speaker": f"{name} 위원" if u["speaker_type"] == "member"
+                    else f"{u['speaker_role']} {name}".strip(),
+                    "speaker_type": u["speaker_type"], "date": u.get("meeting_date"),
+                    "issues": [issue_label(k) for k in u["issues"]][:2]})
+    return out
+
+
+def meeting_qa(utts: list[dict]) -> list[dict]:
+    """회의 상세용 보수적 연결. 안건·회의 진행·다른 위원 발언은 답변 연결을 끊는다."""
+    out, current, agenda = [], None, None
+    for u in utts:
+        if u["agenda_idx"] != agenda:
+            current, agenda = None, u["agenda_idx"]
+        role = u["speaker_type"]
+        if role == "member":
+            if u["is_question"]:
+                current = {"question": u, "answers": []}
+                out.append(current)
+            elif current and u["speaker_name"] != current["question"]["speaker_name"]:
+                current = None
+        elif role in ("official", "witness", "reference"):
+            if current is not None:
+                current["answers"].append(u)
+        elif role == "chair":
+            current = None
+    return out
+
+
+def meeting_pair_view(pair: dict) -> dict:
+    q = pair["question"]
+    a = next((u for u in pair["answers"] if _substantive(u)), None)
+    # 짧은 응답은 없다고 하지 않고, 원문 근거가 있지만 실질 답변을 추출하지 않았음을 알린다.
+    evidence = a or next(iter(pair["answers"]), None)
+    return {"meeting_id": q["meeting_id"], "date": q.get("meeting_date"),
+            "member": q["speaker_name"], "question": _question_text(q["text"]),
+            "question_full": q["text"], "question_idx": q["idx"], "agenda_idx": q["agenda_idx"],
+            "answer": _answer_text(a) if a else None,
+            "answerer": f"{evidence['speaker_role']} {evidence['speaker_name']}".strip() if evidence else None,
+            "answer_idx": evidence["idx"] if evidence else None,
+            "answer_status": "substantive" if a else "brief" if evidence else "not_linked",
+            "commitment": bool(a and a["speaker_type"] == "official" and a["is_commitment"]
+                               and any(_specific_promise(c) for c in commitment_sentences(a["text"]))),
+            "issues": [issue_label(i) for i in q["issues"]]}
+
+
 def summarize_meeting(store: Store, meeting_id: str) -> dict[str, Any]:
     m = store.meeting(meeting_id)
     if not m:
@@ -147,41 +217,63 @@ def summarize_meeting(store: Store, meeting_id: str) -> dict[str, Any]:
     members = Counter(u["speaker_name"] for u in utts if u["speaker_type"] == "member")
     officials = Counter(f"{u['speaker_role']} {u['speaker_name']}" for u in utts
                         if u["speaker_type"] in ("official", "witness"))
-    n_q = sum(u["is_question"] for u in utts)
-    n_c = sum(u["is_commitment"] for u in utts)
+    # 회의 진행·자료 소개보다 실제 발언에서 뽑되, 안건별 연결의 단위는 기존 파서 결과를 유지한다.
     substantive = [u for u in utts if u["speaker_type"] != "chair"]
     full_text = " ".join(u["text"] for u in substantive)
+    excerpts = meeting_excerpts(substantive, 6)
+    by_agenda = defaultdict(list)
+    for u in substantive:
+        by_agenda[u["agenda_idx"]].append(u)
 
     agenda_summaries = []
-    # 한꺼번에 상정한 안건 묶음의 발언은 묶음 끝 안건 자리에 모여 있어 '첫 안건 외 N건'으로 보인다
     for i, a in enumerate(m.get("agenda_labels") or m["agendas"]):
-        a_utts = [u for u in substantive if u["agenda_idx"] == i]
-        if not a_utts:
-            agenda_summaries.append({"agenda": a, "summary": [], "speakers": [], "issues": []})
-            continue
-        agenda_summaries.append({
-            "agenda": a,
-            "summary": extractive_summary(" ".join(u["text"] for u in a_utts), 3),
-            "speakers": [n for n, _ in Counter(u["speaker_name"] for u in a_utts).most_common(6)],
-            "issues": [x["label"] for x in _issue_rank(a_utts, 4)],
-        })
-
-    pairs = sorted(qa_pairs(utts), key=_pair_score, reverse=True)
+        a_utts = by_agenda[i]
+        points = meeting_excerpts(a_utts, 3)
+        agenda_summaries.append({"agenda": a, "summary": [p["text"] for p in points],
+                                 "evidence": points,
+                                 "speakers": [n for n, _ in Counter(u["speaker_name"] for u in a_utts).most_common(6)],
+                                 "issues": [x["label"] for x in _issue_rank(a_utts, 4)]})
+    pairs = meeting_qa(utts)
+    views = [meeting_pair_view(p) for p in pairs]
+    status = Counter(x["answer_status"] for x in views)
+    ranked = sorted(zip(pairs, views), key=lambda x: (x[1]["answer_status"] == "substantive",
+                    _pair_score(x[0])), reverse=True)
+    # 같은 안건에서만 상위 몇 건이 고이지 않도록 안건별 첫 대표 질의를 우선한다.
+    chosen, overflow, used = [], [], set()
+    for _, view in ranked:
+        bucket = view["agenda_idx"]
+        if bucket is not None and bucket not in used and view["answer_status"] == "substantive":
+            chosen.append(view)
+            used.add(bucket)
+        else:
+            overflow.append(view)
+    commitments = []
+    for u in utts:
+        if u["speaker_type"] == "official" and u["is_commitment"]:
+            sentences = [c for c in commitment_sentences(u["text"]) if _specific_promise(c)]
+            if sentences:
+                commitments.append({**commitment_view(u), "source_idx": u["idx"],
+                                    "text": truncate(" ".join(sentences[:2]), 260)})
+    n_q, n_c = len(pairs), len(commitments)
     overview = (f"{m['date']} {m['title']} — 안건 {len(m['agendas'])}건, 발언 {len(utts)}회"
-                f"(위원 질의 {n_q}회, 이행약속 답변 {n_c}회), 질의 위원 {len(members)}명.")
+                f"(위원 질의 {n_q}회, 이행약속 답변 {n_c}회), 질의 위원 {len({p['question']['speaker_name'] for p in pairs})}명.")
     if not utts:
         overview = (f"{m['date']} {m['title']} — 회의록 본문이 아직 수집되지 않았습니다. "
                     f"안건 {len(m['agendas'])}건.")
     return {
         "meeting": m,
         "method": "rule-based",
+        "summary_version": MEETING_SUMMARY_VERSION,
+        "coverage": {"has_text": bool(utts), "utterances": len(utts), "questions": n_q,
+                     "substantive": status["substantive"], "brief": status["brief"],
+                     "not_linked": status["not_linked"]},
         "overview": overview,
         "agendas": m["agendas"],
         "key_issues": _issue_rank(substantive),
         "keywords": [w for w, _ in keywords([full_text], 15, exclude=_names(utts))]
                     if full_text else [],
-        "key_points": extractive_summary(full_text, 5) if full_text else [],
-        "key_point_items": key_point_items(substantive, 6) if full_text else [],
+        "key_points": [p["text"] for p in excerpts[:5]],
+        "key_point_items": excerpts,
         # 발언 구성(발언 수 기준): 위원 질의 / 정부·기관 답변 / 위원장 진행 / 기타(전문위원 등)
         "composition": {k: sum(1 for u in utts if (u["speaker_type"] if u["speaker_type"] in
                                                     ("member", "chair") else
@@ -189,9 +281,10 @@ def summarize_meeting(store: Store, meeting_id: str) -> dict[str, Any]:
                                                     else "other") == k)
                         for k in ("member", "gov", "chair", "other")},
         "agenda_summaries": agenda_summaries,
-        "qa_highlights": [_pair_view(p) for p in pairs[:8]],
-        "commitments": [commitment_view(u) for u in utts if u["is_commitment"]],
-        "data_requests": [{"member": u["speaker_name"], "text": truncate(u["text"], 200)}
+        "qa_highlights": (chosen + overflow)[:8],
+        "commitments": commitments,
+        "data_requests": [{"member": u["speaker_name"], "source_idx": u["idx"],
+                           "text": truncate(_question_text(u["text"]), 200)}
                           for u in utts if u["is_data_request"]],
         "participants": {
             "members": [{"name": n, "count": c} for n, c in members.most_common()],

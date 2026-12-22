@@ -191,7 +191,7 @@ def precompute(store: Store, kg_path: Path | None = None,
     fixed = reclassify(store)
     n = 0
     for m in store.meetings(status="parsed"):
-        if store.summary(m["id"], "rule") is None:
+        if not analysis.current_meeting_summary(store.summary(m["id"], "rule")):
             store.save_summary(m["id"], "rule", analysis.summarize_meeting(store, m["id"]))
             n += 1
     for key, fn in CACHED_VIEWS.items():

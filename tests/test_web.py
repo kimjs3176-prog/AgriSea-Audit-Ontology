@@ -197,7 +197,32 @@ def test_list_items_are_keyboard_accessible(store, settings):
                    '<th class="rowh" tabindex="0" role="button"', '<div class="ot-row" tabindex="0" role="button"',
                    '<div class="item" tabindex="0" role="button" onclick="showEntity('):
         assert marker in html, marker
-    assert "matches('[role=\"button\"][tabindex]:not(button)')" in html and 'e.key === " "' in html
+    # Shared handler supports both HTML and SVG; native controls retain browser behavior.
+    assert 't instanceof Element' in html
+    assert """matches('[role="button"][tabindex="0"]:not(button):not(a):not(input)')""" in html
+    assert 'e.key !== "Enter" && e.key !== " "' in html
+    assert 'if(e.repeat) return;' in html
+    assert 'if(e.key === "Enter") activateCustom(t);' in html
+    assert 'else spaceTarget = t;' in html
+    assert 'document.addEventListener("keyup"' in html
+    assert 't === e.target && t.isConnected && document.activeElement === t' in html
+    assert 'document.addEventListener("focusout"' in html
+    assert 'new MouseEvent("click", {bubbles:true, cancelable:true' in html
+
+
+def test_flow_graph_has_equivalent_accessible_navigation(store, settings):
+    """Keep SVG nodes keyboard reachable and expose equivalent native buttons and relationship counts."""
+    html = TestClient(create_app(settings, store)).get("/").text
+    assert 'class="fnode" data-id="${esc(n.id)}" tabindex="0" role="button"' in html
+    assert 'role="group" aria-label="${esc(spec.aria || "관계 흐름도")}"' in html
+    assert 'g.onkeydown = e =>' not in html
+    assert 'alt.className = "graph-access"' in html
+    assert 'button.addEventListener("click", () => spec.onPick && spec.onPick(n))' in html
+    assert '[...n.ins, ...n.outs].map' in html
+    assert 'alt.open = oldAlt.open' in html
+    assert '(target || summary).focus({preventScroll:true})' in html
+    assert "this.setAttribute('aria-expanded', String(this.classList.toggle('open')))" in html
+    assert '--member: var(--spk-member-ink); --member-weak: var(--spk-member-weak);' in html
 
 
 def test_in_app_navigation_adds_history_entries(store, settings):
@@ -238,3 +263,22 @@ def test_readme_documents_meeting_targets(store, settings):
     app = create_app(settings, store)
     assert any(getattr(r, "path", "") == "/api/meetings/{meeting_id}/targets" for r in app.routes)
     assert 'get("q")' in TestClient(app).get("/").text
+
+
+def test_meeting_summary_upgrades_old_cache_and_marks_missing_body(store, settings):
+    from agrisea.analysis import MEETING_SUMMARY_VERSION
+
+    mid = "SAMPLE-2025-1014"
+    store.save_summary(mid, "rule", {"key_point_items": [], "overview": "old summary"})
+    c = TestClient(create_app(settings, store))
+    s = c.get("/api/meetings/" + mid + "/summary").json()
+    assert s["summary_version"] == MEETING_SUMMARY_VERSION
+    assert s["key_point_items"][0]["source_idx"] is not None
+    assert store.summary(mid, "rule")["summary_version"] == MEETING_SUMMARY_VERSION
+
+    pending = {**store.meeting(mid), "meeting_id": "PENDING-TEST", "text_status": "pending"}
+    store.upsert_meeting(pending)
+    s = c.get("/api/meetings/PENDING-TEST/summary").json()
+    assert s["coverage"]["has_text"] is False
+    assert s["qa_highlights"] == s["commitments"] == []
+    assert store.summary("PENDING-TEST", "rule") is None
