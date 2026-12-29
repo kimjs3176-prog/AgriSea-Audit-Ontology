@@ -1138,7 +1138,7 @@ button.primary:active,button.ghost:active,.actbar a:active,.actbar button:active
   </div>
   <div class="card">
     <details>
-      <summary>데이터 직접 수집 (자동 수집은 매일 07·13·19시)</summary>
+      <summary>데이터 직접 수집 (자동 수집은 매월 1일)</summary>
       <p class="muted" style="font-size:13px">열린국회정보 위원회 회의록 API에서 농림축산식품해양수산위원회 회의를 가져옵니다. 여기서 수집한 데이터는 임시 저장소에 쌓여 서버가 재시작되면 사라집니다.</p>
       <div class="row">
         <label>대수 <input id="colDae" value="22" size="3"></label>
@@ -1670,7 +1670,7 @@ async function loadDataStatus(){
     ["수록 기간", `${dot(r.date_min).slice(2, 7)}~${dot(r.date_max).slice(2, 7)}`, `회기 ${fmt(r.sessions)}개`],
     ["회의", fmt(r.meetings), `전체회의 ${fmt(r.plenary)} · 소위 ${fmt(r.subcommittee)}`],
     ["본문 처리", `${fmt(r.parsed)}/${fmt(r.meetings)}`, r.parsed === r.meetings ? "모든 회의 발언 분석" : `미처리 ${fmt(r.meetings - r.parsed)}건`],
-    ["최신 회의", ago || "-", `${dot(f.latest_meeting)} · 매일 ${f.schedule.join("·")} 확인`],
+    ["최신 회의", ago || "-", `${dot(f.latest_meeting)} · ${esc(f.schedule)} 확인`],
   ];
   // 월별 수록 회의: 막대 = 전체회의(진한 색) + 소위원회(옅은 색), 점선 = 수록된 회의 없음
   const ms = d.months, mmax = Math.max(1, ...ms.map(m => m.meetings)), last = (r.date_max || "").slice(0, 7);
