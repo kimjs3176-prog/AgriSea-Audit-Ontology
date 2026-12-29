@@ -10,9 +10,9 @@ from datetime import date, datetime, timedelta, timezone
 from .store import Store
 
 KST = timezone(timedelta(hours=9))
-# .github/workflows/refresh-data.yml 의 예약 시각(한국시간)
-REFRESH_SCHEDULE = ("07:17", "13:17", "19:17")
-STALE_DAYS = 14   # 최신 회의가 이보다 오래되면 '새 회의록 없음'을 알린다
+# .github/workflows/refresh-data.yml 의 예약(한국시간)
+REFRESH_SCHEDULE = "매월 1일 09:47"
+STALE_DAYS = 45   # 최신 회의가 이보다 오래되면 '새 회의록 없음'을 알린다
 
 
 def _months(first: str, last: str) -> list[str]:
@@ -108,7 +108,7 @@ def data_status(store: Store, meta: dict | None = None, today: date | None = Non
                      "detail": "목록만 있고 발언이 없어 검색·요약·이행 추적에서 빠집니다. 다음 자동 수집 때 다시 받습니다."})
     if days_since is not None and days_since >= STALE_DAYS:
         gaps.append({"level": "info", "title": f"최근 {days_since}일간 새 회의록 없음",
-                     "detail": f"자동 수집은 매일 {'·'.join(REFRESH_SCHEDULE)}에 확인합니다. "
+                     "detail": f"자동 수집은 {REFRESH_SCHEDULE}에 한 번 확인합니다. "
                                "회의록은 회의 뒤 정리를 거쳐 공개되므로 반영이 늦을 수 있습니다."})
     if empty_months:
         gaps.append({"level": "info", "title": f"회의가 수록되지 않은 달 {len(empty_months)}개",
@@ -128,7 +128,7 @@ def data_status(store: Store, meta: dict | None = None, today: date | None = Non
         },
         "freshness": {
             "latest_meeting": s["date_max"], "days_since": days_since,
-            "data_updated": meta.get("exported_at"), "schedule": list(REFRESH_SCHEDULE),
+            "data_updated": meta.get("exported_at"), "schedule": REFRESH_SCHEDULE,
         },
         "months": months,
         "text_status": text_status,

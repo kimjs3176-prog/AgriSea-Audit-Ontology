@@ -1,10 +1,9 @@
 # 회의록 자동 수집: 열린국회정보 API로 농해수위 회의록을 모아 data/seed.sqlite3.gz 로 커밋한다.
 # 커밋되면 Vercel이 새로 배포하면서 이 데이터를 싣는다(배포 환경의 저장소는 임시라서 이 방식으로 영구 보관).
-#  - 실제 회의 일정에 맞춘 예약: 농해수위 회의는 평일(주로 화·수·목)에 열리고 회의록은 4~10일 뒤 올라온다.
-#      평일 하루 3번(09:47·13:17·18:47 KST), 주말 하루 1번(11:17 KST, 금요일 밤에 올라온 회의록 대비)
-#      휴회 중(마지막 회의가 21일 넘게 지남)에는 평일 아침 1번만 수집하고 나머지 예약은 건너뜀
+#  - 한 달에 한 번: 매월 1일 09:47 KST 에 수집한다. 1일 실행이 실패한 달만 2~5일 같은 시각에 다시 시도하고,
+#      그달 예약 실행이 한 번이라도 성공했으면 나머지 예약은 건너뛴다
 #    (정각 예약은 GitHub 혼잡으로 2~4시간씩 늦게 시작돼 정각을 피함)
-#  - 수집 범위: 마지막 저장 회의일 7일 전과 오늘 21일 전 중 이른 날부터 오늘까지(늦게 올라온 앞선 회의 대비)
+#  - 수집 범위: 마지막 저장 회의일 7일 전과 오늘 45일 전 중 이른 날부터 오늘까지(늦게 올라온 앞선 회의 대비)
 #  - 국회 API 접속이 일부 날짜만 막히면 나머지는 저장하고 계속, 실행이 실패하면 이슈로 알림
 #  - 초기 데이터가 없으면 22대 임기 시작일(2024-05-30)부터 전체 수집
 #  - 수집 후 회의 요약·쟁점/기관 집계·관계망·지식그래프(data/kg.nq.gz, 추론 포함)를 미리 계산해 함께 커밋
@@ -14,10 +13,7 @@ name: 회의록 데이터 갱신
 
 on:
   schedule:
-    - cron: "47 0 * * 1-5"   # 평일 09:47 KST(휴회 중에도 실행)
-    - cron: "17 4 * * 1-5"   # 평일 13:17 KST
-    - cron: "47 9 * * 1-5"   # 평일 18:47 KST
-    - cron: "17 2 * * 0,6"   # 주말 11:17 KST
+    - cron: "47 0 1-5 * *"   # 매월 1일 09:47 KST(2~5일은 그달 수집이 아직 성공하지 않았을 때만)
   workflow_dispatch:
     inputs:
       date_from:
@@ -51,6 +47,7 @@ on:
 permissions:
   contents: write
   issues: write   # 실패 알림 이슈
+  actions: read   # 이번 달 예약 수집이 이미 성공했는지 확인
 
 concurrency:
   group: refresh-data
@@ -89,23 +86,20 @@ jobs:
           if [ -f data/seed.sqlite3.gz ]; then gunzip -c data/seed.sqlite3.gz > var/agrisea.sqlite3; fi
           python -m agrisea stats
 
-      # 휴회 중(마지막 회의가 21일 넘게 지남)이면 평일 아침 예약만 수집한다. 수동 실행·분석 규칙 변경(push)은 항상.
-      - name: 수집 여부(휴회 판단)
+      # 2~5일 예약은 재시도용: 이번 달에 성공한 예약 실행이 있으면 건너뛴다. 수동 실행·분석 규칙 변경(push)은 항상.
+      # 확인에 실패하면 수집한다(빠뜨리는 것보다 한 번 더 도는 편이 낫다)
+      - name: 수집 여부(이번 달 수집 확인)
         id: gate
         env:
-          SCHEDULE: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
-          from datetime import date
-          meta = json.load(open("data/seed.meta.json")) if os.path.exists("data/seed.meta.json") else {}
-          last = meta.get("date_max")
-          idle = (date.today() - date.fromisoformat(last)).days if last else 0
-          sched = os.environ.get("SCHEDULE", "")
-          run = not sched or idle <= 21 or sched == "47 0 * * 1-5"
-          print(f"마지막 회의 {last}, {idle}일 지남, 예약 '{sched}' → {'수집' if run else '휴회 중이라 건너뜀'}", file=__import__("sys").stderr)
-          print(f"run={'true' if run else 'false'}")
-          PY
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            done=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/refresh-data.yml/runs?event=schedule&status=success&created=>=$(date -u +%Y-%m)-01&per_page=1" --jq .total_count) || done=0
+            echo "이번 달 성공한 예약 수집: ${done}건"
+            if [ "$done" -gt 0 ]; then run=false; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - name: 수집
         if: steps.gate.outputs.run == 'true'
@@ -174,10 +168,10 @@ jobs:
           {
             echo "### 회의록 데이터 갱신"
             if [ "${{ steps.gate.outputs.run }}" = "false" ]; then
-              echo "> 휴회 중(마지막 회의가 21일 넘게 지남)이라 이번 예약은 건너뛰었습니다. 평일 아침 예약은 계속 수집합니다."
+              echo "> 이번 달 수집을 이미 마쳐 이번 예약은 건너뛰었습니다."
             fi
             if [ "${{ steps.collect.outcome }}" = "failure" ]; then
-              echo "> 국회 API 수집은 실패해 저장된 데이터로 사전 계산만 다시 했습니다(다음 예약 실행에서 수집 재시도)."
+              echo "> 국회 API 수집은 실패해 저장된 데이터로 사전 계산만 다시 했습니다(다음 달 예약 실행에서 다시 수집)."
             fi
             python -m agrisea stats 2>/dev/null | sed 's/^/    /' || true
             if [ -f data/seed.meta.json ]; then echo; echo '```json'; cat data/seed.meta.json; echo '```'; fi
@@ -192,7 +186,7 @@ jobs:
           script: |
             const title = "회의록 자동 수집 실패";
             const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const body = `자동 수집이 실패했습니다: ${url}\n\n국회 API 접속 장애(해외 접속 차단·시간 초과)이면 다음 예약 실행에서 대개 복구됩니다. ` +
+            const body = `자동 수집이 실패했습니다: ${url}\n\n국회 API 접속 장애(해외 접속 차단·시간 초과)이면 5일까지 매일 한 번씩 다시 시도합니다. ` +
                          `계속 실패하면 Actions에서 「회의록 데이터 갱신」을 수동 실행(Run workflow)하세요.`;
             const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: "open", per_page: 50 });
             const found = open.find(i => i.title === title && !i.pull_request);

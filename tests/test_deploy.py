@@ -219,3 +219,14 @@ def test_download_minutes_text_only_fetches_assembly_hosts(tmp_path):
     calls.clear()
     pipeline.download_minutes_text("https://record.assembly.go.kr/viewer?id=2", tmp_path, "x", Http())
     assert calls == ["https://record.assembly.go.kr/viewer?id=2", "https://record.assembly.go.kr/viewer/b.pdf"]
+
+
+def test_refresh_workflow_runs_monthly():
+    """자동 수집은 매월 1일 한 번. 2~5일 예약은 그달 수집이 실패했을 때의 재시도이고, 화면 안내와 시각이 같아야 한다."""
+    import re
+    from pathlib import Path
+    from agrisea.coverage import REFRESH_SCHEDULE
+    wf = (Path(__file__).resolve().parent.parent / ".github/workflows/refresh-data.yml").read_text(encoding="utf-8")
+    assert re.findall(r'- cron: "([^"]+)"', wf) == ["47 0 1-5 * *"]   # UTC 00:47 = 09:47 KST
+    assert REFRESH_SCHEDULE == "매월 1일 09:47"
+    assert "event=schedule&status=success" in wf and "actions: read" in wf
